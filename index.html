@@ -899,6 +899,8 @@ body.nsd-site-closed>*:not(#nsdClosedOverlay):not(#authGate):not(#toastNotify):n
 
   /* ====== toolbar: sits ABOVE the report card, separate from it ====== */
   .cp-bottombar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+  #clusterReportModal .cp-bottombar > .cp-back:not(.rf-btn) { display: none !important; }
+  #clusterReportModal .cp-bottombar:not(:has(.rf-btn)) { display: none !important; }
   .cp-bottombar .cp-back { margin: 0; }
   .cp-toolbar { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin: 0 0 14px; }
   .cp-tb-spacer { flex: 1; }
@@ -939,7 +941,7 @@ body.nsd-site-closed>*:not(#nsdClosedOverlay):not(#authGate):not(#toastNotify):n
   .nco .o-two { line-height:1.15; }
   .nco .o-red { color:#f00; }
   .nco tbody td { height:23px; background:#fff; font-size:var(--fs-b); }
-  .nco tbody td.o-hn { background:#0c343d; color:#fff; font-size:var(--fs-h); }
+  .nco tbody td.o-hn { background:#0c343d; color:#fff; font-size:var(--fs-h); white-space:normal; word-break:break-word; line-height:1.15; padding:2px 6px; }
   .nco tbody td.o-sl { padding:3px 8px 3px 6px; }
   .nco .o-pill { display:block; width:100%; height:17px; border:0; border-radius:9px; margin:0;
     background:#e8eaed url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' width='9' height='5'><path d='M0 0h9L4.5 5z' fill='%23000'/></svg>") no-repeat right 8px center;
@@ -1568,8 +1570,6 @@ try {
   </table>
 </div>
     </div>
-  <div class="cp-bottombar"><button class="cp-back cp-btn-home" type="button" data-dashboard title="Go to the main dashboard">⌂ Back to Dashboard</button>
-  </div>
   </section>
 
   <section class="cp-view" id="cp-agent" hidden>
@@ -1603,9 +1603,6 @@ try {
   </table>
 </div>
     </div>
-  <div class="cp-bottombar"><button class="cp-back cp-btn-home" type="button" data-dashboard title="Go to the main dashboard">⌂ Back to Dashboard</button>
-    <button class="cp-back rf-btn" type="button" data-refresh="nas" title="Reset edited values"><span class="rf-ic">↻</span> Refresh</button>
-  </div>
   </section>
 
   <section class="cp-view" id="cp-backlog" hidden>
@@ -1641,9 +1638,6 @@ try {
   </table>
 </div>
     </div>
-  <div class="cp-bottombar"><button class="cp-back cp-btn-home" type="button" data-dashboard title="Go to the main dashboard">⌂ Back to Dashboard</button>
-    <button class="cp-back rf-btn" type="button" data-refresh="nbr" title="Reset edited values"><span class="rf-ic">↻</span> Refresh</button>
-  </div>
   </section>
 
   <section class="cp-view" id="cp-ops" hidden>
@@ -1652,8 +1646,8 @@ try {
 <div class="nco">
   <table>
     <colgroup>
-      <col style="width:10.80%"><col style="width:5.46%"><col style="width:5.63%"><col style="width:5.46%"><col style="width:5.17%"><col style="width:5.34%">
-      <col style="width:8.85%"><col style="width:8.16%"><col style="width:7.01%"><col style="width:7.01%"><col style="width:13.61%"><col style="width:17.50%">
+      <col style="width:14.00%"><col style="width:5.46%"><col style="width:5.63%"><col style="width:5.46%"><col style="width:5.17%"><col style="width:5.34%">
+      <col style="width:8.85%"><col style="width:8.16%"><col style="width:7.01%"><col style="width:7.01%"><col style="width:13.61%"><col style="width:14.30%">
     </colgroup>
     <thead>
       <tr>
@@ -1723,8 +1717,6 @@ try {
 </div>
 </div>
 </div>
-<div class="cp-bottombar"><button class="cp-back cp-btn-home" type="button" data-dashboard title="Go to the main dashboard">&#8962; Back to Dashboard</button>
-</div>
 <script>
 (function () {
   function nk(s) { return String(s || '').toLowerCase().replace(/hub/g, '').replace(/[^a-z0-9]/g, ''); }
@@ -1758,6 +1750,23 @@ try {
       }
     }
     return 'rgb(' + a[a.length-1][1] + ')';
+  }
+  // Colour bands for Success Ratio (higher is better) and Pending Ratio (lower is better)
+  var BAND_GOOD = '#33761f', BAND_OK = '#9a9a2e', BAND_FAIR = '#f2c12e', BAND_WARN = '#f96a1b', BAND_BAD = '#ff0000';   /* dark green, olive, yellow, orange, red */
+  function ratioBand(p, goodHigh) {
+    p = Number(p) || 0;
+    if (goodHigh) {
+      if (p >= 60) return BAND_GOOD;
+      if (p >= 50) return BAND_OK;
+      if (p >= 40) return BAND_FAIR;
+      if (p >= 30) return BAND_WARN;
+      return BAND_BAD;
+    }
+    if (p <= 5) return BAND_GOOD;
+    if (p <= 15) return BAND_OK;
+    if (p <= 25) return BAND_FAIR;
+    if (p <= 40) return BAND_WARN;
+    return BAND_BAD;
   }
   function parseCSV(t) {
     var rows = [], r = [], c = '', q = false;
@@ -1795,9 +1804,9 @@ try {
         '<td><input class="nlv-cell" data-nlv-h="' + i + '" data-nlv-f="a" inputmode="numeric" placeholder="0" value="' + (A ? A.toLocaleString('en-US') : '') + '"' + (auto ? ' readonly' : '') + '></td>' +
         '<td>' + c.del + '</td><td>' + c.par + '</td><td>' + c.pr + '</td><td>' + c.ex + '</td><td>' + c.hold + '</td><td>' + c.ret + '</td><td>' + c.rr + '</td><td>' + c.rea + '</td>' +
         '<td>' + td + '</td>' +
-        '<td style="background:' + ramp(sr, true) + '">' + sr + '%</td>' +
+        '<td style="background:' + ratioBand(sr, true) + '">' + sr + '%</td>' +
         '<td>' + hr + '%</td><td>' + rr + '%</td><td>' + pend + '</td>' +
-        '<td style="background:' + ramp(pr, false) + '">' + pr + '%</td>';
+        '<td style="background:' + ratioBand(pr, false) + '">' + pr + '%</td>';
       tb.appendChild(tr);
     });
     $('nlv-gt').innerHTML = '<td>Grand Total</td><td></td><td>' + TA + '</td><td>' + T.del + '</td><td>' + T.par + '</td><td>' + T.pr + '</td><td>' + T.ex + '</td><td>' + T.hold + '</td><td>' + T.ret + '</td><td>' + T.rr + '</td><td>' + T.rea + '</td><td>' + TD + '</td><td>' + pct(TD, TA) + '%</td><td>' + pct(T.hold, TA) + '%</td><td>' + pct(T.ret + T.rr, TA) + '%</td><td>' + TP + '</td><td>' + pct(TP, TA) + '%</td>';
@@ -2359,8 +2368,6 @@ drop.addEventListener(&#x27;drop&#x27;, function (e) { loadFile(e.dataTransfer.f
 &lt;/body&gt;
 &lt;/html&gt;
 "></iframe>
-    <div class="cp-bottombar"><button class="cp-back cp-btn-home" type="button" data-dashboard title="Go to the main dashboard">&#8962; Back to Dashboard</button>
-    </div>
   </section>
 
 <script>
