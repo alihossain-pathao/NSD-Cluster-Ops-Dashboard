@@ -1862,10 +1862,12 @@ try {
         if (lab && k) counts[lab][k]++;
       }
       render();
+      try { if (window.NSDShare) NSDShare.save('live', JSON.parse(JSON.stringify(counts))); } catch (err) {}
     };
     if (isX) rd.readAsArrayBuffer(file); else rd.readAsText(file);
     e.target.value = '';
   });
+  window.__nlvApply = function (v) { try { counts = v; HUBS = hubLabels(); ensureCounts(); render(); } catch (err) {} };
   window.addEventListener('resize', fit);
   document.addEventListener('click', function (e) {
     if (e.target.closest && e.target.closest('.cp-view .cp-bottombar button')) setTimeout(fit, 0);
@@ -1936,7 +1938,7 @@ try {
   .total .hub { background: #000; color: #fff; }
   .upd { min-width: 980px; }
   .clo { min-width: 660px; }
-  tbody tr:hover td:not(.hub):not(.total td) { background: #f5f9ff; }
+  tbody tr:not(.title):not(.head):not(.total):hover td:not(.hub) { background: #f5f9ff; }
 
   /* Not Assigned section */
   #naWrap { margin-top: 8px; }
@@ -2058,12 +2060,16 @@ try {
 var NOT_ASSIGNED_STATUSES = [
   &#x27;Received at Last Mile HUB&#x27;,
   &#x27;Reattempt Requested&#x27;,
-  &#x27;At OSD sorting center&#x27;
+  &#x27;At OSD sorting center&#x27;,
+  &#x27;On Hold&#x27;
 ];
 var SOLVED_STATUSES = [
   &#x27;Delivered&#x27;, &#x27;Exchange&#x27;, &#x27;Lost&#x27;, &#x27;On The Way To Central OSD&#x27;, &#x27;On the Way to Last Mile HUB&#x27;,
-  &#x27;On the way to OSD sorting center&#x27;, &#x27;Paid Return&#x27;, &#x27;Partial Delivery&#x27;, &#x27;Return Requested&#x27;, &#x27;Return&#x27;
+  &#x27;On the way to OSD sorting center&#x27;, &#x27;Paid Return&#x27;, &#x27;Partial Delivery&#x27;, &#x27;Return Requested&#x27;, &#x27;Return&#x27;,
+  &#x27;Reprocessed&#x27;, &#x27;At the Sorting HUB&#x27;
 ];
+// Assigned For Delivery: shudhu ei status thakle
+var ASSIGNED_STATUSES = [&#x27;Assigned For Delivery&#x27;];
 // Cluster hubs, in display order. Matching ignores case, spaces and punctuation.
 var HUBS = [
   { label: &#x27;Narsingdi&#x27;,              key: &#x27;narsingdi&#x27; },
@@ -2116,7 +2122,7 @@ function analyse(rows) {
 
   var hubKeys = {};
   HUBS.forEach(function (h) { hubKeys[h.key] = true; });
-  var notA = NOT_ASSIGNED_STATUSES.map(normStatus), solv = SOLVED_STATUSES.map(normStatus);
+  var notA = NOT_ASSIGNED_STATUSES.map(normStatus), solv = SOLVED_STATUSES.map(normStatus); var assg = ASSIGNED_STATUSES.map(normStatus);
 
   var counts = {};
   HUBS.forEach(function (h) { counts[h.key] = { total: 0, assigned: 0, notAssigned: 0, solved: 0 }; });
@@ -2141,7 +2147,7 @@ function analyse(rows) {
       });
     }
     else if (solv.indexOf(st) &gt;= 0) c.solved++;
-    else {
+    else if (assg.indexOf(st) &gt;= 0) {
       c.assigned++;
       var label = String(row[iSt]).trim() || &#x27;(khali status)&#x27;;
       assignedStatuses[label] = (assignedStatuses[label] || 0) + 1;
@@ -2342,6 +2348,7 @@ function loadFile(f) {
       var res = analyse(parseCSV(text));
       renderTables(res);
       renderNotAssigned(res.naList);
+      saveShared(res, f.name);
       st.className = &#x27;msg&#x27;;
       st.textContent = &#x27;Loaded: &#x27; + f.name + &#x27; · report &#x27; + todayText();
     } catch (err) {
@@ -2351,6 +2358,25 @@ function loadFile(f) {
   reader.onerror = function () { st.className = &#x27;msg err&#x27;; st.textContent = &#x27;File read hoy nai.&#x27;; };
   if (isExcel) reader.readAsArrayBuffer(f); else reader.readAsText(f, &#x27;UTF-8&#x27;);
 }
+
+// ---- Tab-der moddhe report share (same browser) ----
+var SHARE_KEY = &#x27;nsd_backlog_report_v1&#x27;;
+function saveShared(res, name) {
+  try { localStorage.setItem(SHARE_KEY, JSON.stringify({ res: res, name: name, day: todayText(), ts: Date.now() })); } catch (e) {}
+}
+function applyShared(raw) {
+  try {
+    var o = JSON.parse(raw);
+    if (!o || !o.res || o.day !== todayText()) return;   // shudhu ajker data
+    renderTables(o.res);
+    renderNotAssigned(o.res.naList);
+    var st = document.getElementById(&#x27;status&#x27;);
+    st.className = &#x27;msg&#x27;;
+    st.textContent = &#x27;Loaded: &#x27; + o.name + &#x27; \u00b7 report &#x27; + todayText();
+  } catch (e) {}
+}
+try { var savedReport = localStorage.getItem(SHARE_KEY); if (savedReport) applyShared(savedReport); } catch (e) {}
+window.addEventListener(&#x27;storage&#x27;, function (e) { if (e.key === SHARE_KEY &amp;&amp; e.newValue) applyShared(e.newValue); });
 
 document.getElementById(&#x27;pickBtn&#x27;).addEventListener(&#x27;click&#x27;, function () { document.getElementById(&#x27;csvFile&#x27;).click(); });
 document.getElementById(&#x27;csvFile&#x27;).addEventListener(&#x27;change&#x27;, function (e) { loadFile(e.target.files[0]); e.target.value = &#x27;&#x27;; });
@@ -11156,6 +11182,7 @@ const ACCOUNTS = [
                 ageingReportDate = ageingAutoRefDate();
                 ageingRebuildMatrix();
                 ageingUpdateMeta();
+                try { if (window.NSDShare) NSDShare.save('ageing', { rows: ageingRows, name: ageingFileName }); } catch (e) {}
 
                 openAgeingReportView();
                 renderAgeingReport();
@@ -11471,6 +11498,8 @@ const ACCOUNTS = [
                     const dateText = excelHubReportDate ? ` | Date: ${excelHubReportDate}` : '';
                     meta.textContent = `${file.name} | ${excelHubReportRows.length} hub rows | ${Object.keys(excelHubReportGroups).length} cluster(s)${dateText}`;
                 }
+
+                try { if (window.NSDShare) NSDShare.save('hubrep', { rows: excelHubReportRows, date: excelHubReportDate, name: file.name }); } catch (e) {}
 
                 openExcelImportReportView();
                 renderExcelHubReport('all');
@@ -13187,5 +13216,80 @@ document.addEventListener('click', function (e) {
 </script>
 <!-- ===== END NSD REPORT LOCK ADD-ON ===== -->
 
+<script>
+/* ===== Tab-der moddhe report share (same browser): IndexedDB + BroadcastChannel ===== */
+(function () {
+  var DBN = 'nsd_share_v1', ST = 'kv', CH = null, handlers = {};
+  try { CH = new BroadcastChannel('nsd_share_v1'); } catch (e) {}
+  function day() { var d = new Date(); return d.getFullYear() + '-' + (d.getMonth() + 1) + '-' + d.getDate(); }
+  function open() {
+    return new Promise(function (res, rej) {
+      var r = indexedDB.open(DBN, 1);
+      r.onupgradeneeded = function () { r.result.createObjectStore(ST); };
+      r.onsuccess = function () { res(r.result); };
+      r.onerror = function () { rej(r.error); };
+    });
+  }
+  function save(key, val) {
+    return open().then(function (db) {
+      return new Promise(function (res) {
+        var tx = db.transaction(ST, 'readwrite');
+        tx.objectStore(ST).put({ day: day(), val: val, ts: Date.now() }, key);
+        tx.oncomplete = function () { try { if (CH) CH.postMessage({ key: key }); } catch (e) {} res(); };
+        tx.onerror = function () { res(); };
+      });
+    }).catch(function () {});
+  }
+  function load(key) {
+    return open().then(function (db) {
+      return new Promise(function (res) {
+        var q = db.transaction(ST, 'readonly').objectStore(ST).get(key);
+        q.onsuccess = function () { var o = q.result; res(o && o.day === day() ? o.val : null); };   /* shudhu ajker data */
+        q.onerror = function () { res(null); };
+      });
+    }).catch(function () { return null; });
+  }
+  function on(key, fn) {
+    handlers[key] = fn;
+    load(key).then(function (v) { if (v) { try { fn(v); } catch (e) {} } });
+  }
+  if (CH) CH.onmessage = function (e) {
+    var h = handlers[e.data && e.data.key]; if (!h) return;
+    load(e.data.key).then(function (v) { if (v) { try { h(v); } catch (err) {} } });
+  };
+  window.NSDShare = { save: save, load: load, on: on };
+
+  /* Live Performance Report */
+  on('live', function (v) { if (window.__nlvApply) window.__nlvApply(v); });
+
+  /* Ageing Report */
+  on('ageing', function (v) {
+    if (!v || !v.rows || !v.rows.length) return;
+    ageingRows = v.rows; ageingFileName = v.name || ''; ageingRefMode = 'auto';
+    ageingReportDate = ageingAutoRefDate();
+    ageingRebuildMatrix(); ageingUpdateMeta();
+    try { ageingInitModes(); } catch (e) {}
+    try { renderAgeingReport(); } catch (e) {}
+    try { ageingUpdateRefUi(); } catch (e) {}
+  });
+
+  /* Excel -> Hub Performance Report */
+  on('hubrep', function (v) {
+    if (!v || !v.rows || !v.rows.length) return;
+    excelHubReportRows = v.rows; excelHubReportDate = v.date || ''; excelHubReportGroups = {};
+    excelHubReportRows.forEach(function (r) {
+      var key = excelClusterKey(r.Region_Hub), label = excelClusterLabelFromKey(key);
+      if (!excelHubReportGroups[key]) excelHubReportGroups[key] = { label: label, rows: [], summary: null };
+      excelHubReportGroups[key].rows.push(r);
+    });
+    Object.keys(excelHubReportGroups).forEach(function (k) {
+      var g = excelHubReportGroups[k]; g.summary = aggregateExcelRows(g.rows, g.label);
+    });
+    var meta = document.getElementById('excelImportReportMeta');
+    if (meta) meta.textContent = (v.name || '') + ' | ' + excelHubReportRows.length + ' hub rows | ' + Object.keys(excelHubReportGroups).length + ' cluster(s)' + (excelHubReportDate ? ' | Date: ' + excelHubReportDate : '');
+    try { renderExcelHubReport('all'); } catch (e) {}
+  });
+})();
+</script>
 </body>
 </html>
