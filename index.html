@@ -958,6 +958,141 @@ body.nsd-site-closed>*:not(#nsdClosedOverlay):not(#authGate):not(#toastNotify):n
   .nco tfoot td { height:23px; background:#b45f06; color:#fff; font-size:var(--fs-h); }
   .nco tfoot td .o-ic { display:inline-block; vertical-align:middle; margin-right:5px; }
 </style>
+<script>
+/* ===== NSD Manual Input Sync =====
+   Daily Ops Report + Cluster Report-er manual input gulo Firestore-e save kore, shob tab / device-e live sync kore.
+   Doc path: config/manual_<date>_<area>  (static area: config/manual_<area>)
+   Protita cell alada field hishebe merge hoy, tai duijon alada cell type korle keu keu-r data muche na.
+   Area register kore: collect() -> {key: value}, apply(map) -> DOM update, editing() -> user ki ekhon type korche. */
+(function () {
+  if (window.NSDManual) return;
+  var A = {}, order = [];
+
+  function pad(n) { return ('0' + n).slice(-2); }
+  function todayISO() { var d = new Date(); return d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()); }
+  function str(v) { return v == null ? '' : String(v); }
+  function diff(cur, base) {
+    var o = {};
+    Object.keys(cur).forEach(function (k) { if (str(cur[k]).trim() !== str(base && base[k]).trim()) o[k] = cur[k]; });
+    return o;
+  }
+  function strip(m) {
+    var o = {};
+    Object.keys(m || {}).forEach(function (k) { var v = str(m[k]).trim(); if (v !== '') o[k] = v; });
+    return o;
+  }
+  function fsdb() {
+    try { return (typeof firebase !== 'undefined' && firebase.firestore) ? firebase.firestore() : null; } catch (e) { return null; }
+  }
+  function env() {
+    try {
+      return window.__nsdHubReportsLoaded === true && typeof currentUser !== 'undefined' && !!currentUser && !!fsdb();
+    } catch (e) { return false; }
+  }
+  function pathOf(a) {
+    if (a.scope === 'static') return 'config/manual_' + a.name;
+    var d = a.scope === 'date' ? (a.day && a.day()) : todayISO();
+    return d ? 'config/manual_' + d + '_' + a.name : null;
+  }
+  function collect(a) { try { return a.cfg.collect() || {}; } catch (e) { return {}; } }
+  function editing(a) { try { return !!(a.cfg.editing && a.cfg.editing()); } catch (e) { return false; } }
+  /* Local edit pending / write in flight / user typing -> cloud snapshot diye overwrite kora jabe na */
+  function busy(a) { return !!a.timer || a.pending > 0 || Date.now() < a.busyUntil; }
+  function later(a, ms) { clearTimeout(a.rt); a.rt = setTimeout(function () { applyNow(a); }, ms || 700); }
+
+  function applyNow(a) {
+    if (!a.ready) return;
+    if (busy(a) || editing(a)) { later(a); return; }
+    try { a.cfg.apply(a.remote); } catch (e) { console.warn('manual apply failed:', a.name, e); }
+    a.last = collect(a);
+  }
+
+  /* edits = {key: value}; '' hole oi cell cloud theke delete hoy. Shudhu ei cell gulo merge hoy. */
+  function commit(a, edits) {
+    var db = fsdb(); if (!db || !a.path) return;
+    var del = firebase.firestore.FieldValue.delete(), cells = {};
+    Object.keys(edits).forEach(function (k) { var v = str(edits[k]).trim(); cells[k] = v === '' ? del : v; });
+    a.pending++;
+    var done = function (err) {
+      if (err) console.warn('manual write failed:', a.name, err);
+      a.pending = Math.max(0, a.pending - 1); a.busyUntil = Date.now() + 1500; later(a, 1600);
+    };
+    var p;
+    try { p = db.doc(a.path).set({ cells: cells, at: Date.now() }, { merge: true }); } catch (e) { done(e); return; }
+    Promise.resolve(p).then(function () { done(); }, done);
+  }
+
+  function write(a) {
+    if (!a.ready || !a.path) return;
+    var cur = collect(a), edits = diff(cur, a.last);
+    if (!Object.keys(edits).length) return;
+    a.remote = strip(Object.assign({}, a.remote, edits));
+    a.last = cur;
+    commit(a, edits);
+  }
+
+  function subscribe(a) {
+    var p = pathOf(a), db = fsdb();
+    if (!p || !db || (a.path === p && a.sub)) return;
+    if (a.unsub) { try { a.unsub(); } catch (e) {} a.unsub = null; }
+    var first = !a.started;
+    a.path = p; a.sub = true; a.ready = false;
+    var gen = ++a.gen;
+    db.doc(p).get({ source: 'server' }).then(function (s) {
+      if (gen !== a.gen) return;
+      var remote = s.exists ? ((s.data() || {}).cells || {}) : null;
+      var loc = collect(a), edits = null;
+      if (first) {
+        /* page load: cloud data base; tar upor ei tab-e cloud ready howar age ja type kora hoyechhe */
+        edits = remote ? diff(loc, a.base || {}) : strip(loc);
+        a.remote = strip(Object.assign({}, remote || {}, edits));
+      } else if (a.scope === 'date' && remote === null) {
+        edits = strip(loc);                    /* ei tarikher local data prothombar cloud-e */
+        a.remote = edits;
+      } else {
+        a.remote = strip(remote || {});        /* notun din / notun tarikh: cloud-er data-i sotti */
+      }
+      a.started = true; a.ready = true;
+      if (edits && Object.keys(edits).length) commit(a, edits);
+      applyNow(a);
+      a.unsub = db.doc(p).onSnapshot(function (snap) {
+        if (gen !== a.gen || !snap.exists) return;
+        if (snap.metadata && snap.metadata.hasPendingWrites) return;   /* nijer write-er local echo */
+        a.remote = strip((snap.data() || {}).cells || {});
+        applyNow(a);
+      }, function (err) { console.warn('manual listener failed:', a.name, err); a.sub = false; });
+    }, function (err) {
+      if (gen !== a.gen) return;
+      console.warn('manual read failed:', a.name, err);
+      a.sub = false; a.path = null;
+    });
+  }
+
+  function register(name, cfg) {
+    if (A[name]) return;
+    A[name] = {
+      name: name, cfg: cfg, scope: cfg.scope || 'day', day: cfg.day,
+      remote: {}, last: {}, base: null, ready: false, started: false, sub: false, gen: 0,
+      pending: 0, busyUntil: 0, timer: null, rt: null, path: null, unsub: null
+    };
+    order.push(name);
+  }
+  function changed(name) {
+    var a = A[name]; if (!a) return;
+    clearTimeout(a.timer);
+    a.timer = setTimeout(function () { a.timer = null; write(a); }, 600);
+  }
+  function reapply(name) { var a = A[name]; if (a && a.ready) applyNow(a); }
+
+  setInterval(function () {
+    order.forEach(function (n) { var a = A[n]; if (!a.base && pathOf(a)) a.base = collect(a); });
+    if (!env()) return;
+    order.forEach(function (n) { try { subscribe(A[n]); } catch (e) { console.warn('manual subscribe', n, e); } });
+  }, 1000);
+
+  window.NSDManual = { register: register, changed: changed, reapply: reapply, _areas: A };
+})();
+</script>
 </head>
 <body class="min-h-screen antialiased flex flex-col owner-permission-pending">
 <div class="toast-notify" id="toastNotify">
@@ -1736,6 +1871,20 @@ try {
   var manual = {};
   try { manual = JSON.parse(localStorage.getItem('nlv-manual') || '{}'); } catch (e) {}
   function save() { try { localStorage.setItem('nlv-manual', JSON.stringify(manual)); } catch (e) {} }
+  /* ===== Manual input cloud sync (Live Performance Report: Van In / Assigned) ===== */
+  NSDManual.register('nlv', { scope: 'static',
+    editing: function () { var ae = document.activeElement; return !!(ae && ae.classList && ae.classList.contains('nlv-cell')); },
+    collect: function () {
+      var o = {};
+      HUBS.forEach(function (h) { var m = manual[h] || {}; ['v', 'a'].forEach(function (f) { o[h + '|' + f] = String(m[f] == null ? '' : m[f]).trim(); }); });
+      return o;
+    },
+    apply: function (map) {
+      var n = {};
+      Object.keys(map).forEach(function (k) { var p = k.lastIndexOf('|'), h = k.slice(0, p), f = k.slice(p + 1); (n[h] = n[h] || {})[f] = map[k]; });
+      manual = n; save(); render();
+    }
+  });
   function $(id) { return document.getElementById(id); }
   function pct(a, b) { return b > 0 ? Math.round(a * 100 / b) : 0; }
   var SC = [[26,[244,164,42]],[35,[214,183,47]],[39,[191,174,45]],[45,[155,159,41]],[61,[56,118,29]]];
@@ -1813,7 +1962,7 @@ try {
     Array.prototype.forEach.call(tb.querySelectorAll('input.nlv-cell'), function (inp) {
       inp.addEventListener('change', function () {
         var h = HUBS[inp.getAttribute('data-nlv-h')], f = inp.getAttribute('data-nlv-f');
-        manual[h] = manual[h] || {}; manual[h][f] = inp.value.trim(); save();
+        manual[h] = manual[h] || {}; manual[h][f] = inp.value.trim(); save(); try { NSDManual.changed('nlv'); } catch (e) {}
         if (f === 'a') render();
       });
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') inp.blur(); });
@@ -2528,8 +2677,34 @@ drop.addEventListener(&#x27;drop&#x27;, function (e) { loadFile(e.dataTransfer.f
     rec[k] = el.value;
     saveDb(db);
     inputTotals();
+    try { NSDManual.changed("nco"); } catch (e) {}
   }
   tb.addEventListener("input", onEdit);
+  /* ===== Manual input cloud sync (Operational Overview: Return Request / Pending / Remark) ===== */
+  NSDManual.register("nco", { scope: "date", day: function () { return curISO; },
+    editing: function () { var ae = document.activeElement; return !!(ae && tb.contains(ae)); },
+    collect: function () {
+      var o = {};
+      Array.prototype.forEach.call(tb.rows, function (row, i) {
+        ["ret", "pend", "rem"].forEach(function (k) { var f = field(row, k); if (f) o[(HUBS[i] || i) + "|" + k] = f.value.trim(); });
+      });
+      return o;
+    },
+    apply: function (map) {
+      var db = loadDb(), box = db[curISO] || (db[curISO] = {});
+      Array.prototype.forEach.call(tb.rows, function (row, i) {
+        var rec = box[i] || (box[i] = {});
+        ["ret", "pend", "rem"].forEach(function (k) {
+          var f = field(row, k); if (!f) return;
+          var v = map[(HUBS[i] || i) + "|" + k] || "";
+          if (f !== document.activeElement && f.value !== v) f.value = v;
+          rec[k] = f.value;
+        });
+      });
+      saveDb(db);
+      inputTotals();
+    }
+  });
   tb.addEventListener("change", onEdit);
 
   /* Excel paste: multi-line / tab-separated data fills rows downward and columns rightward */
@@ -2767,7 +2942,7 @@ drop.addEventListener(&#x27;drop&#x27;, function (e) { loadFile(e.dataTransfer.f
       }
       while (rows.length > want) { body.removeChild(rows[rows.length - 1]); changed = true; }
     });
-    if (changed) { nasCalc(); nbrCalc(); }
+    if (changed) { nasCalc(); nbrCalc(); try { NSDManual.reapply("nas"); NSDManual.reapply("nbr"); } catch (e) {} }
   }
   setInterval(function () {
     var m = document.getElementById("clusterReportModal");
@@ -2861,6 +3036,44 @@ drop.addEventListener(&#x27;drop&#x27;, function (e) { loadFile(e.dataTransfer.f
   }
   wire(nas, nasCalc, false);
   wire(nbr, nbrCalc, true);
+  /* ===== Manual input cloud sync (Agent Summary + Backlog Report) ===== */
+  (function () {
+    function reg(name, root, calc, isB) {
+      function hubOf(tr) { var h = tr.querySelector(".hub"); return h ? h.textContent.trim() : ""; }
+      NSDManual.register(name, { scope: "day",
+        editing: function () { var ae = document.activeElement; return !!(ae && root.contains(ae) && ae.isContentEditable); },
+        collect: function () {
+          var o = {};
+          Array.prototype.forEach.call(root.querySelectorAll("tbody tr"), function (tr) {
+            Array.prototype.forEach.call(tr.querySelectorAll("[data-k]"), function (td) {
+              if (!td.isContentEditable) return;
+              o[hubOf(tr) + "|" + td.getAttribute("data-k")] = td.textContent.trim();
+            });
+          });
+          return o;
+        },
+        apply: function (map) {
+          Array.prototype.forEach.call(root.querySelectorAll("tbody tr"), function (tr) {
+            Array.prototype.forEach.call(tr.querySelectorAll("[data-k]"), function (td) {
+              if (!td.isContentEditable || td === document.activeElement) return;
+              var v = map[hubOf(tr) + "|" + td.getAttribute("data-k")] || "";
+              if (td.textContent.trim() !== v) td.textContent = v;
+              if (isB) td.classList.toggle("dash", v === "-");
+            });
+          });
+          calc();
+        }
+      });
+      root.addEventListener("input", function () { NSDManual.changed(name); });
+      root.addEventListener("focusout", function () { setTimeout(function () { NSDManual.changed(name); }, 0); });
+      document.addEventListener("click", function (e) {
+        var btn = e.target.closest && e.target.closest("[data-refresh]");
+        if (btn && (btn.getAttribute("data-refresh") === "nas") === (name === "nas")) setTimeout(function () { NSDManual.changed(name); }, 50);
+      });
+    }
+    reg("nas", nas, nasCalc, false);
+    reg("nbr", nbr, nbrCalc, true);
+  })();
   /* ---------- Refresh buttons: put the edited cells back to their original values ---------- */
   function clearRoot(root) {
     Array.prototype.forEach.call(root.querySelectorAll('[contenteditable="true"]'), function (el) {
@@ -5057,11 +5270,21 @@ const ACCOUNTS = [
             if (!hubId) return;
             saveLocalState();
             if (!cloudDb) return;
+            // FIX: ei hub-er report write cloud-e jawar majhe thakle (ba ektu pore porjonto)
+            // cloud snapshot diye local form/data overwrite kora jabe na.
+            const __pend = window.__hrPending || (window.__hrPending = {});
+            const __busy = window.__hrBusyUntil || (window.__hrBusyUntil = {});
+            __pend[hubId] = (__pend[hubId] || 0) + 1;
+            const __done = () => { __pend[hubId] = Math.max(0, (__pend[hubId] || 1) - 1); __busy[hubId] = Date.now() + 2500; };
             queueSharedDocument('hubReports/' + hubId, {
                 fields: hubReportsData[hubId] || {},
                 history: hubReportHistory[hubId] || {},
                 previousRatioOverrides: previousRatioOverrides[hubId] || {}
-            });
+            }).then(__done, __done);
+        }
+        function hubReportWriteBusy(hubId) {
+            const pend = window.__hrPending || {}, busy = window.__hrBusyUntil || {};
+            return (pend[hubId] || 0) > 0 || Date.now() < (busy[hubId] || 0);
         }
         function cloudSyncAttendance(hubId) {
             if (!hubId) return;
@@ -6009,6 +6232,8 @@ const ACCOUNTS = [
                 snap.docs.forEach(doc => {
                     const id = doc.id;
                     seen.add(id);
+                    // FIX: local write pending thakle purono cloud snapshot diye typed data muche felbe na.
+                    if (hubReportWriteBusy(id)) return;
                     const d = doc.data() || {};
                     hubReportsData[id] = d.fields || {};
                     hubReportHistory[id] = d.history || {};
@@ -11995,10 +12220,10 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
   function getTable(i){
     ensureEX();
     if(!tables[i]){
-      var t=root.querySelector('#ncr-t'+i).content.firstElementChild.cloneNode(true);expandRows(t);
+      var t=root.querySelector('#ncr-t'+i).content.firstElementChild.cloneNode(true);expandRows(t);t.querySelectorAll('td[data-a]').forEach(function(td){td.dataset.def=td.textContent.trim()});
       t.querySelectorAll('td').forEach(function(td){td.contentEditable=/^A\d+$/.test(td.dataset.a||'')?'false':'true';td.spellcheck=false;});lockHead(t);if(i===2)statusDD(t);rowCopy(t);
       var h=mk(t),rc=function(){RECALC[i](h)};
-      t.addEventListener('input',rc);
+      t.addEventListener('input',function(){rc();if(!window.__manApplying){try{NSDManual.changed('daily'+i)}catch(e){}}});
       t.addEventListener('keydown',function(e){
         if(e.key!=='Enter')return;
         e.preventDefault();
@@ -12012,7 +12237,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
         document.execCommand('insertText',false,tx);
       });
       rc();
-      FILL(i,h);rc();tables[i]=t;HS[i]=h;
+      FILL(i,h);rc();tables[i]=t;HS[i]=h;try{NSDManual.reapply('daily'+i)}catch(e){}
     }
     return tables[i];
   }
@@ -12026,7 +12251,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
     sp.style.cssText='display:inline-block;padding:2px 9px;border-radius:999px;font:600 9pt Arial,sans-serif;line-height:1.25;background:'+c[1]+';color:'+c[2];
     return sp;
   }
-  function setStatus(td,v){td.textContent='';td.dataset.v=v||'';if(v)td.appendChild(chipEl(v))}
+  function setStatus(td,v){td.textContent='';td.dataset.v=v||'';if(v)td.appendChild(chipEl(v));if(!window.__manApplying){try{NSDManual.changed('daily2')}catch(e){}}}
   function openStMenu(td){
     closeStMenu();
     var m=document.createElement('div');
@@ -12296,6 +12521,41 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
   }
   function SYNC(){if(ensureEX()){if(current!==null)show(current);return}Object.keys(HS).forEach(function(k){FILL(+k,HS[k]);RECALC[+k](HS[k])});try{updateMissing()}catch(e){}}
   window.__dailyOpsSync=SYNC;
+  /* ===== Manual input cloud sync (Daily Ops tables) ===== */
+  (function(){
+    function lab(td){var tr=td.parentNode,c=tr&&tr.cells[0];return c?c.textContent.trim():''}
+    function colOf(td){var m=/^([A-Z]+)\d+$/.exec(td.dataset.a||'');return m?m[1]:null}
+    function isStatus(i,td){var sm=/^[EI](\d+)$/.exec(td.dataset.a||'');return i===2&&!!sm&&+sm[1]>=28&&+sm[1]<=32+EX}
+    for(var ti=0;ti<6;ti++)(function(i){
+      NSDManual.register('daily'+i,{scope:'day',
+        editing:function(){var ae=document.activeElement;return !!(tables[i]&&ae&&tables[i].contains(ae))},
+        collect:function(){
+          var o={},t=tables[i];if(!t)return o;
+          t.querySelectorAll('td[data-a]').forEach(function(td){
+            var c=colOf(td);if(!c)return;
+            if(isStatus(i,td)){o[lab(td)+'|'+c+'|v']=td.dataset.v||'';return}
+            if(td.contentEditable!=='true')return;
+            var cv=td.textContent.trim();o[lab(td)+'|'+c]=(cv===(td.dataset.def||''))?'':cv;   /* template default value cloud-e jabe na */
+          });
+          return o;
+        },
+        apply:function(map){
+          var t=tables[i];if(!t)return;
+          window.__manApplying=true;
+          try{
+            t.querySelectorAll('td[data-a]').forEach(function(td){
+              var c=colOf(td);if(!c)return;
+              if(isStatus(i,td)){var sv=map[lab(td)+'|'+c+'|v']||'';if((td.dataset.v||'')!==sv)setStatus(td,sv);return}
+              if(td.contentEditable!=='true'||td===document.activeElement)return;
+              var mv=map[lab(td)+'|'+c],v=(mv===undefined)?(td.dataset.def||''):mv;
+              if(td.textContent.trim()!==v)td.textContent=v;
+            });
+            if(HS[i])RECALC[i](HS[i]);
+          }finally{window.__manApplying=false}
+        }
+      });
+    })(ti);
+  })();
   /* Cluster Report > Performance Comparison: same numbers as the Closing Summary (selected day + previous day) */
   function perfHubs(){try{return window.__clusterHubLabels()}catch(e){return ['Narsingdi','Narsingdi-Monohardi','Narsingdi-Pachdona','Narsingdi-Palash','Narsingdi-Shibpur']}}
   window.__dailyOpsPerf=function(){
