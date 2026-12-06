@@ -3192,13 +3192,24 @@ document.addEventListener('cp:dashboard', closeClusterReport);   /* "Back to Das
 <div class="rcv-head">
 <div class="rcv-title" id="reportCheckTitle">Count check: fill in the report - totals are verified automatically.</div>
 <button class="rcv-btn" id="reportCheckToggleMarks" onclick="rcvToggleMarks()" type="button" style="display:none">Highlights: ON</button>
-<button class="rcv-x" id="reportCheckClose" onclick="rcvClose()" type="button" title="Close">&times;</button>
+
 </div>
 <div class="rcv-list" id="reportCheckList" style="display:none"></div>
 </div>
 <div class="dashboard-wrapper pt-4" id="captureContainer">
 <div class="morning-report-col">
-<div class="report-card" id="morningReportCard">
+<style>
+#perfFunBanner{position:absolute;left:3%;right:3%;top:0;z-index:30;pointer-events:auto;padding:12px 18px;border-radius:14px;color:#fff;font-weight:800;font-size:17px;line-height:1.45;display:flex;align-items:center;gap:12px;box-shadow:0 6px 20px rgba(0,0,0,.25);margin:0}
+#perfFunBanner .pf-r{font-size:20px}
+#perfFunBanner .pf-r{flex:none;background:rgba(255,255,255,.22);border:1px solid rgba(255,255,255,.45);border-radius:999px;padding:4px 14px;font-size:20px;letter-spacing:.3px}
+#perfFunBanner .pf-x{margin-left:auto;flex:none;pointer-events:auto;cursor:pointer;font-size:15px;opacity:.85;padding:2px 6px;border-radius:6px;background:rgba(0,0,0,.18)}
+#perfFunBanner .pf-x:hover{opacity:1;background:rgba(0,0,0,.32)}
+#perfFunBanner.pf-pop{animation:pfPop .55s ease}
+@keyframes pfFall{0%{transform:translateY(0) rotate(0);opacity:1}100%{transform:translateY(105vh) rotate(360deg);opacity:.9}}
+@keyframes pfPop{0%{transform:scale(.92) translateY(-6px);opacity:0}60%{transform:scale(1.03)}100%{transform:none;opacity:1}}
+</style>
+<div class="report-card" id="morningReportCard" style="position:relative">
+<div id="perfFunBanner" data-html2canvas-ignore="true" style="display:none"></div>
 <div class="header-title">
 <h2 id="morningHeaderTitle">NARSINGDI HUB - MORNING DISPATCH REPORT</h2>
 <p>Daily Operations &amp; Dispatch Summary</p>
@@ -3442,21 +3453,21 @@ document.addEventListener('cp:dashboard', closeClusterReport);   /* "Back to Das
 <td class="text-left">Field Hold</td>
 <td><input id="fieldHold" type="number" value="0"/></td>
 <td class="text-center c-muted" id="fieldHoldPct">-</td>
-<td colspan="2"><input class="prev-ratio-input" data-comp="prevComparisonVal1" data-target="deliveredPct" id="prevRatioInput1" title="Auto-filled from the exact previous day saved Closing Report; you can edit if needed" type="text"/></td>
+<td colspan="2"><input class="prev-ratio-input" data-comp="prevComparisonVal1" data-target="deliveredPct" id="prevRatioInput1" readonly="" title="Auto-filled from the previous day saved Closing Report (locked)" type="text"/></td>
 <td class="text-center" colspan="2" id="prevComparisonVal1">-</td>
 </tr>
 <tr>
 <td class="text-left">Field Return</td>
 <td><input id="fieldReturn" type="number" value="0"/></td>
 <td class="text-center c-muted" id="fieldReturnPct">-</td>
-<td colspan="2"><input class="prev-ratio-input" data-comp="prevComparisonVal2" data-target="fieldHoldPct" id="prevRatioInput2" title="Auto-filled from the exact previous day saved Closing Report; you can edit if needed" type="text"/></td>
+<td colspan="2"><input class="prev-ratio-input" data-comp="prevComparisonVal2" data-target="fieldHoldPct" id="prevRatioInput2" readonly="" title="Auto-filled from the previous day saved Closing Report (locked)" type="text"/></td>
 <td class="text-center" colspan="2" id="prevComparisonVal2">-</td>
 </tr>
 <tr>
 <td class="text-left">Total Hold</td>
 <td class="text-center c-muted" id="totalHold">0</td>
 <td class="text-center c-muted" id="totalHoldPct">-</td>
-<td colspan="2"><input class="prev-ratio-input" data-comp="prevComparisonVal3" data-target="fieldReturnPct" id="prevRatioInput3" title="Auto-filled from the exact previous day saved Closing Report; you can edit if needed" type="text"/></td>
+<td colspan="2"><input class="prev-ratio-input" data-comp="prevComparisonVal3" data-target="fieldReturnPct" id="prevRatioInput3" readonly="" title="Auto-filled from the previous day saved Closing Report (locked)" type="text"/></td>
 <td class="text-center" colspan="2" id="prevComparisonVal3">-</td>
 </tr>
 <tr>
@@ -6820,8 +6831,6 @@ const ACCOUNTS = [
             // Closing: IMS return/reverse columns
             ['ims_issue_ret','ims_solved_ret','ims_pending_ret'],
             ['ims_issue_rev','ims_solved_rev','ims_pending_rev'],
-            // Closing: Previous Day Ratio rows
-            ['prevRatioInput1','prevRatioInput2','prevRatioInput3']
         ];
 
         function getReportBulkGroupIndex(inputId) {
@@ -7465,7 +7474,11 @@ const ACCOUNTS = [
                 ['prevRatioInput1', 'prevRatioInput2', 'prevRatioInput3'].forEach((id, i) => {
                     const key = ['delivered', 'fieldHold', 'fieldReturn'][i];
                     const value = String(reportData[id] ?? '').trim();
-                    if (value && value !== '-') bucket[key] = value;
+                    const inp = document.getElementById(id);
+                    if (inp && inp.dataset.manual === '1' && value && value !== '-') {
+                        bucket[key] = value;
+                        (bucket.manual = bucket.manual || {})[key] = 1;
+                    }
                 });
             }
 
@@ -9114,7 +9127,7 @@ const ACCOUNTS = [
             sumCheck({ section: CLOS, title: 'IMS - Reverse Pending',
                 parts: [['ims_solved_rev', 'Solved'], ['ims_pending_rev', 'Pending']],
                 total: ['ims_issue_rev', 'Total Issue'] });
-            limitCheck({ section: CLOS, level: 'warn', title: 'Collection / Night Payment', small: ['nightPayment'], smallLabel: 'Night Payment', big: ['totalCollection'], bigLabel: 'Total Collection' });
+            /* Collection / Night Payment warning ar lagbe na (sob hub e bondho) */
 
             return { issues, evaluated };
         }
@@ -9165,11 +9178,7 @@ const ACCOUNTS = [
         }
 
         function rcvClose() {
-            const panel = document.getElementById('reportCheckPanel');
-            if (!panel) return;
-            clearTimeout(__rcvHideTimer);
-            __rcvDismissedSig = __rcvSig;   // stay closed until the problem list changes
-            rcvHidePanel(panel);
+            /* Warning manually bondho kora jabe na -- report thik hole nijei chole jabe (rcvRenderPanel) */
         }
 
         function rcvRenderPanel(issues, evaluated) {
@@ -9268,6 +9277,127 @@ const ACCOUNTS = [
             document.getElementById('capShortage').value = mCapShort;
         }
 
+        /* ===== Hub performance: funny motivation banner (Delivered / Assign For Delivery ratio) ===== */
+        const PERF_FUN = [
+            { bg: 'linear-gradient(90deg,#991b1b,#ef4444)', msgs: [
+                'আজকের স্কোর একটু ঘুমকাতুরে, সমস্যা নেই! কাল আপনাদের প্রত্যাবর্তন হবে দুর্দান্ত! 😄💪',
+                'আজকে পারফরম্যান্সের ব্যাটারি লো, কাল ফুল চার্জে ফিরবেন! 🔋🚀',
+                'আজকের ম্যাচে একটু বিরতি, কাল আবার বাঘের মতো গর্জে উঠবেন! 🐯🔥',
+                'চিন্তা নেই টিম, আজ মেঘলা আকাশ হলেও কাল সূর্য উঠবেই! 🌤️💪',
+                'আজকে ডেলিভারির রান একটু কম, কাল ছক্কা মারার প্রস্তুতি নিন! 🏏😎'
+            ] },
+            { bg: 'linear-gradient(90deg,#c2410c,#fb923c)', msgs: [
+                'শুরুটা হয়েছে, এবার একটু গতি বাড়ান, ৬০% কিন্তু হাতছানি দিচ্ছে! 🚀😄',
+                'ইঞ্জিন স্টার্ট হয়েছে, এবার একটু অ্যাক্সিলারেটর চাপুন! 🏍️🔥',
+                'রান্না জমেছে, এবার একটু মসলা বাড়ালেই জমে যাবে! 🍲😋',
+                'গাড়ি চলছে ঠিকই, এবার ৬০-এর গন্তব্যে একটু স্পিড বাড়ান! 🚗💨',
+                'টিমের ব্যাটে রান উঠছে, এবার একটা বাউন্ডারি দরকার! 🏏💪'
+            ] },
+            { bg: 'linear-gradient(90deg,#b45309,#f59e0b)', msgs: [
+                '৬০% দরজার ওপাশে দাঁড়িয়ে, আর একটু এগোলেই কেল্লাফতে! 🚪😎',
+                '৬০% যেন হাতের নাগালে ঝুলে থাকা রসগোল্লা, আর একটু চেষ্টা করুন! 🍬😄',
+                'টার্গেট বলছে, আর একটু এগোলেই দেখা হবে! 🎯🔥',
+                '৬০-এর সঙ্গে লুকোচুরি বন্ধ করুন, এবার সামনে চলে আসুন! 🙈🚀',
+                'আর একটু স্পিড বাড়ান, ৬০% আপনাদের জন্য অপেক্ষায়! 🏎️💪'
+            ] },
+            { bg: 'linear-gradient(90deg,#0f766e,#14b8a6)', msgs: [
+                'পাস মার্ক পার! এবার আপনাদের হাসি দেখে মনে হচ্ছে ঈদের দিন! 🎉😄',
+                '৬০% পার করে ফেলেছেন, এবার লক্ষ্য আরও ওপরে! 🏔️💪',
+                'পরীক্ষায় পাস, এবার A+ পাওয়ার পালা! 📚🔥',
+                'টিমের পারফরম্যান্স এখন চায়ের সঙ্গে বিস্কুটের মতো জমে গেছে! ☕😎',
+                'ভালোই এগোচ্ছেন, এবার পরের লেভেলের জন্য প্রস্তুত হোন! 🎮🚀'
+            ] },
+            { bg: 'linear-gradient(90deg,#1d4ed8,#3b82f6)', msgs: [
+                '৭০-এর ক্লাবের দরজা খুলেছে, এবার আপনাদের VIP এন্ট্রির অপেক্ষা! 🚪😎',
+                '৭০% ক্লাব থেকে শুধু একটা ছোট্ট ডাক, চলে আসুন টিম! 🎯💪',
+                'সিঁড়ি বেয়ে উঠছেন, ৭০-এর ফ্লোর আর বেশি দূরে নয়! 🏢🚀',
+                '৭০-এর দরজায় কড়া নাড়ছেন, এবার ঢুকে পড়ুন! 🔔😄',
+                'পারফরম্যান্সের ট্রেন ঠিক লাইনে, এবার ৭০-এর স্টেশনে নামতে হবে! 🚆🔥'
+            ] },
+            { bg: 'linear-gradient(90deg,#15803d,#22c55e)', msgs: [
+                'এটাই তো আগুন! আপনাদের স্পিড দেখে বাতাসও আজ ছুটি চায়! 🔥🏍️',
+                'পারফরম্যান্স দেখে মনে হচ্ছে সবাই সুপারসনিক মোডে আছেন! 🚀😎',
+                'একদম দুর্দান্ত! আপনাদের জোশে ডেলিভারির রাস্তা পর্যন্ত হাসছে! 😄🔥',
+                'আজকের টিম যেন ক্রিকেটের পাওয়ারপ্লে, চার-ছক্কা চলছেই! 🏏💥',
+                'জোশ এমনই রাখুন, আজ টার্গেটও আপনাদের দেখে সালাম দেবে! 🫡🚀'
+            ] },
+            { bg: 'linear-gradient(90deg,#7e22ce,#ec4899)', msgs: [
+                '৮০% প্লাস! আপনারা রাইডার নন, ডেলিভারির সুপারস্টার! 🌟🏆',
+                'চ্যাম্পিয়ন টিমের এন্ট্রি হয়েছে, এবার ট্রফি শুধু সময়ের অপেক্ষা! 🏆😎',
+                'আপনাদের পারফরম্যান্স দেখে GPS-ও বলে, বস আপনারাই! 🗺️🔥',
+                'আজকের হিরো আপনারাই, ডেলিভারির পর্দায় চলছে ব্লকবাস্টার! 🎬🌟',
+                '৮০% পার করে কিংবদন্তির পথে, আপনাদের স্যালুট! 🫡🏆'
+            ] }
+        ];
+
+        const PERF_MORNING = { bg: 'linear-gradient(90deg,#0c4a6e,#0284c7)', msgs: [
+            '🌅 আজ {n}টা পার্সেল অ্যাসাইন! ক্লোজিংয়ে ৭০%+ ছুঁয়ে দেখাই 💪',
+            '🚴 {n}টা পার্সেল রেডি, রাইডাররা রেডি? আজকের টার্গেট ৭০%+ 🎯',
+            '☀️ শুভ সকাল টিম! {n}টা পার্সেল অপেক্ষায়, চলো আজ রেকর্ড গড়ি 🚀',
+            '🏁 স্টার্টিং লাইনে {n}টা পার্সেল! সন্ধ্যায় দেখা যাবে কে কত দূর যায় 😄'] };
+
+        function perfConfetti() {
+            const em = ['🎉', '✨', '🎊', '⭐', '🔥', '🚀'];
+            const wrap = document.createElement('div');
+            wrap.setAttribute('data-html2canvas-ignore', 'true');
+            wrap.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:0;z-index:99999;pointer-events:none;overflow:visible';
+            for (let i = 0; i < 16; i++) {
+                const sp = document.createElement('span');
+                sp.textContent = em[i % em.length];
+                sp.style.cssText = 'position:absolute;top:-20px;font-size:' + (16 + Math.random() * 14) + 'px;left:' + (Math.random() * 100) + '%;animation:pfFall ' + (1.8 + Math.random() * 1.4) + 's ease-in ' + (Math.random() * 0.6) + 's forwards';
+                wrap.appendChild(sp);
+            }
+            document.body.appendChild(wrap);
+            setTimeout(() => wrap.remove(), 3600);
+        }
+
+        /* Banner-ke Morning report-er "Within 2 Days" theke "Dispatch Report" block-er upore boshay (layout-e kono jaega nei) */
+        function placePerfBanner(box) {
+            const card = document.getElementById('morningReportCard');
+            const tbl = document.getElementById('morningReportTable');
+            if (!card || !tbl || !box) return;
+            const rows = Array.from(tbl.rows);
+            const a = rows.find(r => /Within 2 Days/i.test(r.textContent));
+            const b = rows.find(r => /Dispatch Report/i.test(r.textContent)) || a;
+            if (!a) return;
+            const cr = card.getBoundingClientRect();
+            const ar = a.getBoundingClientRect();
+            const br = b.getBoundingClientRect();
+            const h = box.offsetHeight;
+            const mid = ((ar.top + br.bottom) / 2) - cr.top;
+            box.style.top = Math.max(0, mid - h / 2) + 'px';
+        }
+        window.addEventListener('resize', () => { const b = document.getElementById('perfFunBanner'); if (b && b.style.display !== 'none') placePerfBanner(b); });
+
+        function updatePerfFun() {
+            const box = document.getElementById('perfFunBanner');
+            if (!box) return;
+            const del = pVal('delivered');
+            const otw = parseFloat(document.getElementById('onTheWay')?.innerText) || 0;
+            if (!(otw > 0)) { box.style.display = 'none'; box.dataset.tier = ''; return; }
+            const morning = !(del > 0);   // Delivered ekhono dewa hoy nai -> sokal-er target message
+            const r = morning ? 70 : Math.round(del / otw * 100);
+            const tier = morning ? -1 : (r >= 80 ? 6 : r >= 70 ? 5 : r >= 65 ? 4 : r >= 60 ? 3 : r >= 55 ? 2 : r >= 50 ? 1 : 0);
+            const T = morning ? PERF_MORNING : PERF_FUN[tier];
+            const seed = String(currentActiveHubId || '') + '|' + String(document.getElementById('m_reportDate')?.value || '');
+            let hsh = 0;
+            for (let i = 0; i < seed.length; i++) hsh = (hsh * 31 + seed.charCodeAt(i)) >>> 0;
+            const msg = T.msgs[hsh % T.msgs.length].replace('{n}', otw);
+            const prevTier = box.dataset.tier;
+            const ckey = String(currentActiveHubId || '') + '|' + String(document.getElementById('m_reportDate')?.value || '') + '|' + tier;
+            if (window.__pfClosed === ckey) { box.style.display = 'none'; box.dataset.tier = String(tier); return; }
+            box.onclick = e => { if (e.target.classList && e.target.classList.contains('pf-x')) { window.__pfClosed = ckey; box.style.display = 'none'; } };
+            box.style.display = 'flex';
+            box.style.background = T.bg;
+            box.innerHTML = '<span class="pf-r">' + (morning ? '🎯 ৭০%+' : r + '%') + '</span><span>' + msg + '</span><span class="pf-x" title="Close">✕</span>';
+            placePerfBanner(box);
+            if (prevTier !== String(tier)) {
+                box.dataset.tier = String(tier);
+                box.classList.remove('pf-pop'); void box.offsetWidth; box.classList.add('pf-pop');
+                if (tier >= 5 && prevTier !== undefined && prevTier !== '' && tier > Number(prevTier)) { try { perfConfetti(); } catch (e) {} }
+            }
+        }
+
         function calculateClosingReport() {
             syncMorningToClosing();
 
@@ -9332,6 +9462,7 @@ const ACCOUNTS = [
             document.getElementById('agentProductivity').innerText = agentProd;
 
             try { scheduleReportValidation(); } catch (e) {}
+            try { updatePerfFun(); } catch (e) {}
 
             // Previous Day Ratio is auto-filled from the exact previous calendar
             // day when the report date / Hub changes. It remains user-editable,
@@ -9406,62 +9537,45 @@ const ACCOUNTS = [
         }
 
         function syncPreviousDayRatios(options = {}) {
-            const preserveExisting = options.preserveExisting !== false;
+            /* Previous Ratio rule:
+               - User nije likhle (manual) sheta-i thake.
+               - Noyto sobsomoy previous din-er asol saved ratio theke fresh auto-fill hoy.
+               - Auto-fill kora value kokhono "manual override" hishabe save hoy na (age hoto, tai purono/vul value atke jeto). */
             const ids = ['prevRatioInput1', 'prevRatioInput2', 'prevRatioInput3'];
-            const currentValues = ids.map(id => {
-                const el = document.getElementById(id);
-                return el ? String(el.value || '').trim() : '';
+            const keys = ['delivered', 'fieldHold', 'fieldReturn'];
+            const els = ids.map(id => document.getElementById(id));
+            const setAll = (vals, flags) => els.forEach((el, i) => {
+                if (!el) return;
+                const v = String(vals[i] ?? '').trim();
+                el.value = (v && v !== '-') ? v : '-';
+                if (flags && flags[i]) el.dataset.manual = '1'; else delete el.dataset.manual;
             });
-            const clearOnlyIfEmpty = () => {
-                ids.forEach((id, i) => {
-                    const el = document.getElementById(id);
-                    if (!el) return;
-                    if (!preserveExisting || !currentValues[i] || currentValues[i] === '-') el.value = '-';
-                });
-            };
 
-            if (!currentActiveHubId) { clearOnlyIfEmpty(); return; }
+            if (!currentActiveHubId) { setAll([], []); return; }
 
             const currentISO = parseReportDateToISO(document.getElementById('m_reportDate')?.value);
             const previousISO = getPreviousReportDateISO(currentISO);
-            if (!previousISO) { clearOnlyIfEmpty(); return; }
+            if (!previousISO) { setAll([], []); return; }
 
             const history = hubReportHistory[currentActiveHubId] || {};
             let previous = history[previousISO];
-
             // Defensive support for imported/older history where the date is
             // stored inside the record instead of being the object key.
             if (!previous) {
                 previous = Object.values(history).find(entry => String(entry?.date || '') === previousISO);
             }
 
-            let values = getPreviousRatioValuesFromHistory(previous);
-
-            // Manual Previous Ratio values for this exact report date have
-            // priority. This makes Ctrl+R/browser reload safe even if the
-            // shared cloud snapshot arrives a little later.
-            const override = getPreviousRatioOverrideBucket(currentActiveHubId, currentISO, false);
-            if (override) {
-                values = {
-                    delivered: String(override.delivered ?? '').trim() || values?.delivered || '',
-                    fieldHold: String(override.fieldHold ?? '').trim() || values?.fieldHold || '',
-                    fieldReturn: String(override.fieldReturn ?? '').trim() || values?.fieldReturn || ''
-                };
-            }
-
-            if (!values) {
-                clearOnlyIfEmpty();
-                return;
-            }
-
-            values = [values.delivered, values.fieldHold, values.fieldReturn];
-            values.forEach((value, index) => {
-                const el = document.getElementById(ids[index]);
-                if (!el) return;
-                const v = String(value ?? '').trim();
-                if (v) el.value = v;
-                else if (!preserveExisting || !currentValues[index] || currentValues[index] === '-') el.value = '-';
+            const hist = getPreviousRatioValuesFromHistory(previous) || {};
+            const bucket = getPreviousRatioOverrideBucket(currentActiveHubId, currentISO, false) || {};
+            const man = bucket.manual || {};
+            const vals = [], flags = [];
+            keys.forEach(k => {
+                let h = String(hist[k] ?? '').trim(); if (h === '-') h = '';
+                let o = String(bucket[k] ?? '').trim(); if (o === '-') o = '';
+                /* Locked: sudhu previous din-er asol saved ratio, kono manual override nai */
+                vals.push(h); flags.push(false);
             });
+            setAll(vals, flags);
         }
 
         function updateAllComparisons() {
@@ -9969,11 +10083,25 @@ const ACCOUNTS = [
                 // A manually entered number such as 66 is automatically shown
                 // as 66% when the field loses focus (or Enter is pressed).
                 input.addEventListener('input', () => {
+                    const v = input.value.trim();
+                    if (v && v !== '-') {
+                        input.dataset.manual = '1';
+                    } else {
+                        // faka kore dile manual override muche jay, auto value abar ashbe
+                        delete input.dataset.manual;
+                        try {
+                            const idx = ['prevRatioInput1', 'prevRatioInput2', 'prevRatioInput3'].indexOf(input.id);
+                            const key = ['delivered', 'fieldHold', 'fieldReturn'][idx];
+                            const bk = getPreviousRatioOverrideBucket(currentActiveHubId, parseReportDateToISO(document.getElementById('m_reportDate')?.value), false);
+                            if (bk && key) { delete bk[key]; if (bk.manual) delete bk.manual[key]; }
+                        } catch (e) {}
+                    }
                     updateAllComparisons();
                     saveCurrentHubReportData();
                 });
                 input.addEventListener('blur', () => {
                     formatPreviousRatioInput(input);
+                    if (!input.dataset.manual) syncPreviousDayRatios();
                     updateAllComparisons();
                     saveCurrentHubReportData();
                 });
@@ -12298,7 +12426,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
       var t=root.querySelector('#ncr-t'+i).content.firstElementChild.cloneNode(true);expandRows(t);t.querySelectorAll('td[data-a]').forEach(function(td){td.dataset.def=td.textContent.trim()});
       t.querySelectorAll('td').forEach(function(td){td.contentEditable=/^A\d+$/.test(td.dataset.a||'')?'false':'true';td.spellcheck=false;});lockHead(t);if(i===2)statusDD(t);rowCopy(t);
       var h=mk(t),rc=function(){RECALC[i](h)};
-      t.addEventListener('input',function(){rc();if(!window.__manApplying){try{NSDManual.changed('daily'+i)}catch(e){}}});
+      t.addEventListener('input',function(e){if(i===1)kMark(e);rc();if(!window.__manApplying){try{NSDManual.changed('daily'+i)}catch(e){}}});
       t.addEventListener('keydown',function(e){
         if(e.key!=='Enter')return;
         e.preventDefault();
@@ -12306,6 +12434,16 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
         if(!mm)return;
         for(var r=+mm[2]+1;r<=70+EX;r++){var nx=h.m[mm[1]+r];if(nx&&nx.contentEditable!=='false'){nx.focus();break}}
       });
+      if(i===1)t.addEventListener('focusout',function(e){var td=e.target.closest&&e.target.closest('td');if(td&&/^K\d+$/.test(td.dataset.a||'')&&td.dataset.kman!=='1'){FILL(1,h);rc();}});
+      if(i===1){
+        var isK=function(e){var td=e.target&&e.target.closest?e.target.closest('td'):null;return td&&/^K\d+$/.test(td.dataset.a||'')?td:null};
+        t.addEventListener('mousedown',function(e){var td=isK(e);if(td&&td.dataset.kedit!=='1')e.preventDefault()});
+        t.addEventListener('dblclick',function(e){var td=isK(e);if(!td)return;td.dataset.kedit='1';td.focus();var r=document.createRange();r.selectNodeContents(td);var sl=window.getSelection();sl.removeAllRanges();sl.addRange(r)});
+        t.addEventListener('focusin',function(e){var td=isK(e);if(td&&td.dataset.kedit!=='1')td.blur()});
+        t.addEventListener('beforeinput',function(e){var td=isK(e);if(td&&td.dataset.kedit!=='1')e.preventDefault()});
+        t.addEventListener('keydown',function(e){var td=isK(e);if(td&&td.dataset.kedit!=='1'&&e.key!=='Tab'&&!e.ctrlKey&&!e.metaKey)e.preventDefault()},true);
+        t.addEventListener('focusout',function(e){var td=isK(e);if(td)delete td.dataset.kedit});
+      }
       t.addEventListener('paste',function(e){
         e.preventDefault();
         var tx=((e.clipboardData||window.clipboardData).getData('text/plain')||'').replace(/\s+/g,' ').trim();
@@ -12514,6 +12652,22 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
     if(td.textContent!==val)td.textContent=val;
     td.contentEditable='false';td.dataset.hub='1';td.dataset.f='1';
   }
+  /* Closing Summary > Pre. Day Del: auto data thakle auto boshe, kintu cell sobsomoy editable.
+     Ami likhle (kman=1) oi value-i thake, auto data ar overwrite kore na. Faka kore dile abar auto ferot ashe. */
+  function putK(h,addr,val){
+    var td=h.m[addr];if(!td)return;
+    if(td.dataset.kman==='1'||td===document.activeElement)return;
+    var v=(val==null||val==='')?'':String(val);
+    if(td.textContent!==v)td.textContent=v;
+    td.contentEditable='true';delete td.dataset.hub;delete td.dataset.f;
+    if(v){td.dataset.kauto='1';td.title='Double click kore edit korun; faka korle auto ferot ashbe'}else{delete td.dataset.kauto;td.removeAttribute('title')}
+  }
+  function kMark(e){
+    var td=e&&e.target&&e.target.closest?e.target.closest('td'):null;
+    if(!td||!/^K\d+$/.test(td.dataset.a||''))return;
+    if(td.textContent.trim()===''){delete td.dataset.kman}
+    else{td.dataset.kman='1';delete td.dataset.kauto;td.title='Manual input (double click kore edit)'}
+  }
   var CFG0={0:[4,8],1:[16,20],2:[28,32],3:[39,43],4:[50,54],5:[61,65]};
   function kpiPrev(){
     var out={byId:{},total:null};
@@ -12551,7 +12705,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
   function FILL(i,h){
     var rg=CFG0[i]?[CFG0[i][0],CFG0[i][1]+EX]:null;if(!rg)return;
     var kp=(i===1)?kpiPrev():null;
-    if(i===1)put(h,'K'+(21+EX),kp.total);
+    if(i===1)putK(h,'K'+(21+EX),kp.total);
     for(var r=rg[0];r<=rg[1];r++){
       var hub=hubForRow(h.raw('A'+r)),f=hub?fieldsFor(hub,selISO):null,d=f?derive(f):null;
       var set=(function(rr){return function(c,v){put(h,c+rr,v)}})(r);
@@ -12562,7 +12716,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
       }else if(i===1){
         var sp=d?splitDel(h.raw('A'+r),d.del):null;
         set('B',d?d.assign:null);set('C',sp?sp.c:null);set('D',sp?sp.p:null);set('E',sp?sp.e:null);set('H',sp?sp.pr:null);set('F',d?d.fh:null);set('G',d?d.fr:null);
-        set('K',kp&&hub&&kp.byId[hub.id]?kp.byId[hub.id]:null);
+        putK(h,'K'+r,kp&&hub&&kp.byId[hub.id]?kp.byId[hub.id]:null);
         set('M',d?d.oh+d.cs+d.fh:null);set('O',d?d.or+d.fr:null);set('Q',d?d.oh+d.cs+d.fh:null);
         set('S',f?closeTime(f.ims_hub_closing_time):null);
       }else if(i===2){
@@ -12610,7 +12764,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
             var c=colOf(td);if(!c)return;
             if(isStatus(i,td)){o[lab(td)+'|'+c+'|v']=td.dataset.v||'';return}
             if(td.contentEditable!=='true')return;
-            var cv=td.textContent.trim();o[lab(td)+'|'+c]=(cv===(td.dataset.def||''))?'':cv;   /* template default value cloud-e jabe na */
+            if(i===1&&td.dataset.kauto==='1'&&td.dataset.kman!=='1')return;var cv=td.textContent.trim();o[lab(td)+'|'+c]=(cv===(td.dataset.def||''))?'':cv;   /* template default value cloud-e jabe na */
           });
           return o;
         },
@@ -12622,10 +12776,10 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
               var c=colOf(td);if(!c)return;
               if(isStatus(i,td)){var sv=map[lab(td)+'|'+c+'|v']||'';if((td.dataset.v||'')!==sv)setStatus(td,sv);return}
               if(td.contentEditable!=='true'||td===document.activeElement)return;
-              var mv=map[lab(td)+'|'+c],v=(mv===undefined)?(td.dataset.def||''):mv;
+              var mv=map[lab(td)+'|'+c];if(i===1&&c==='K'){if(mv){td.textContent=mv;td.dataset.kman='1';delete td.dataset.kauto}else if(td.dataset.kman==='1'){delete td.dataset.kman;td.textContent=''}return}var v=(mv===undefined)?(td.dataset.def||''):mv;
               if(td.textContent.trim()!==v)td.textContent=v;
             });
-            if(HS[i])RECALC[i](HS[i]);
+            if(HS[i]){if(i===1)FILL(1,HS[i]);RECALC[i](HS[i])}
           }finally{window.__manApplying=false}
         }
       });
@@ -12644,7 +12798,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
         r.I=r.C+r.D+r.E+r.H;
         r.cur=r.B>0?Math.round(r.I*100/r.B):null;
       }
-      var p=(hub&&kp.byId[hub.id])?parseFloat(kp.byId[hub.id]):NaN;
+      var p=(hub&&kp.byId[hub.id])?parseFloat(kp.byId[hub.id]):NaN;var kk=HS[1]&&HS[1].m['K'+(16+rows.length)];if(kk&&kk.dataset.kman==='1'){var pm=parseFloat(kk.textContent);if(!isNaN(pm))p=pm}
       r.prev=isNaN(p)?null:p;
       if(r.cur!=null&&r.prev!=null)r.delta=r.cur-r.prev;
       ['B','C','D','E','F','G','H','I'].forEach(function(c){T[c]+=r[c]});
@@ -12652,6 +12806,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
     });
     var tot={name:'Grand Total',has:rows.some(function(r){return r.has}),B:T.B,C:T.C,D:T.D,E:T.E,F:T.F,G:T.G,H:T.H,I:T.I,
       cur:T.B>0?Math.round(T.I*100/T.B):null,prev:kp.total!=null?parseFloat(kp.total):null,delta:null};
+    var kt=HS[1]&&HS[1].m['K'+(21+EX)];if(kt&&kt.dataset.kman==='1'){var pt=parseFloat(kt.textContent);if(!isNaN(pt))tot.prev=pt}
     if(tot.cur!=null&&tot.prev!=null)tot.delta=tot.cur-tot.prev;
     return {rows:rows,total:tot,date:selISO};
   };
@@ -12715,7 +12870,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
           var td=h.m[a];
           if(td.dataset.hd==='1'||td.dataset.hub==='1')return;
           if(td.dataset.v!==undefined&&td.dataset.v!==''){o[a]={v:td.dataset.v};return}          /* Payment status dropdown */
-          if(td.contentEditable==='true'&&td.textContent!==tmplText(k,a))o[a]={t:td.textContent};
+          if(td.dataset.kauto==='1'&&td.dataset.kman!=='1')return;if(td.contentEditable==='true'&&td.textContent!==tmplText(k,a)){o[a]={t:td.textContent};if(td.dataset.kman==='1')o[a].km=1}
         });
         box[k]=o;
       });
@@ -12727,7 +12882,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
           var td=h.m[a];
           if(td.dataset.hd==='1'||td.dataset.hub==='1')return;
           if(td.dataset.v!==undefined&&td.dataset.v!==''){td.dataset.v='';td.textContent='';return}
-          if(td.contentEditable==='true'&&td.textContent!==tmplText(k,a))td.textContent=tmplText(k,a);
+          delete td.dataset.kman;delete td.dataset.kauto;if(td.contentEditable==='true'&&td.textContent!==tmplText(k,a))td.textContent=tmplText(k,a);
         });
       });
     }
@@ -12738,7 +12893,7 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
         Object.keys(box[k]).forEach(function(a){
           var td=h.m[a],x=box[k][a];if(!td)return;
           if(x.v!==undefined){td.dataset.v=x.v;td.textContent='';var ST_=null;try{td.appendChild(chipEl(x.v))}catch(e){td.textContent=x.v}}
-          else td.textContent=x.t;
+          else{td.textContent=x.t;if(x.km){td.dataset.kman='1';delete td.dataset.kauto}}
         });
       });
     }
