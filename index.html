@@ -95,6 +95,30 @@
         .ageing-bsec select[multiple] { width:100%; margin-top:5px; }
         .ageing-brow { display:flex; align-items:center; gap:8px; flex-wrap:wrap; margin-bottom:6px; font-size:11px; font-weight:800; color:#334155; }
         .ageing-brow label { display:inline-flex; align-items:center; gap:5px; cursor:pointer; }
+        /* compact custom report builder */
+        #ageingReportView .ageing-builder.ag-compact { padding:10px; gap:8px 12px; margin-bottom:8px; }
+        #ageingReportView .ag-compact .ageing-bsec { padding:7px 10px; margin-bottom:0; }
+        #ageingReportView .ag-compact .ageing-bsec-title { margin:0 0 5px; }
+        .ag-strip { grid-column:1/-1; display:flex; flex-wrap:wrap; gap:8px; }
+        #ageingReportView .ag-strip .ageing-bsec { display:flex; align-items:center; gap:4px 10px; flex-wrap:wrap; }
+        #ageingReportView .ag-strip .ageing-bsec-title { margin:0; white-space:nowrap; }
+        .ag-strip .ageing-brow { margin:0; gap:4px 10px; }
+        .ag-strip .ageing-bsec input[type=text].plain { width:165px; margin:0; }
+        .ag-colhead { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:5px; }
+        .ag-colhead .ageing-bsec-title { margin:0 !important; }
+        .ag-cols-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:4px 10px; }
+        .ag-side { display:flex; flex-direction:column; gap:8px; min-width:0; }
+        .ag-side .ag-colhead { margin-bottom:0; }
+        .ag-side .ageing-bsec:has(.ageing-brow) .ag-colhead + * { margin-top:6px; }
+        #ageingReportView .ag-side .ag-style input[type=text].plain { width:100%; margin-bottom:6px; }
+        .ag-side .ag-style .ageing-brow { margin:0; gap:4px 10px; }
+        #ageingReportView .ag-compact .ageing-colrow input[type=text] { padding:3px 6px; }
+        #ageingReportView .ag-compact .ageing-mini { width:22px; height:22px; font-size:10px; }
+        #ageingReportView .ag-compact .ageing-colrow { gap:3px; }
+        #ageingReportView .ageing-builder.ag-compact { grid-template-columns:minmax(0,1fr) minmax(260px,330px); }
+        @media (max-width:900px) { #ageingReportView .ageing-builder.ag-compact { grid-template-columns:1fr; } }
+        .ag-compact .ageing-colrow { margin-bottom:0; }
+        .ag-compact .ageing-colrow .fname { flex:0 0 26%; }
         .ageing-result-meta { max-width:1500px; margin:0 auto 6px; font-size:11px; font-weight:800; color:#475569; display:flex; justify-content:space-between; align-items:center; gap:8px; flex-wrap:wrap; }
         /* ===== Ageing Custom Report: professional themes ===== */
         .ag-title { padding:12px 14px 9px; border-bottom:3px solid #1f4e78; background:#fff; }
@@ -10197,6 +10221,28 @@ const ACCOUNTS = [
             ]);
         }
 
+        function ageingDeliveredAt(row) {
+            return ageingGet(row, [
+                'DeliveredAt', 'Delivered At', 'Delivered_At',
+                'deliveredat', 'DeliveredDate', 'Delivered Date'
+            ]);
+        }
+        // Date / text (time soho, jemon "21-11-2026 06:00") theke shudhu date ber kore
+        function ageingDateOnly(raw) {
+            if (raw instanceof Date && !isNaN(raw.getTime())) return new Date(raw.getFullYear(), raw.getMonth(), raw.getDate());
+            const m = String(raw ?? '').trim().match(/^(\d{1,2})[\/-](\d{1,2})[\/-](\d{4})(?=$|[\sT,])/);
+            if (m) { const d = new Date(Number(m[3]), Number(m[2]) - 1, Number(m[1])); if (!isNaN(d.getTime())) return d; }
+            return ageingParseDate(raw);
+        }
+
+        // File-e SortedAt khali kintu DeliveredAt ache hole, age DeliveredAt theke hishab hobe
+        let ageingNoSortedAt = false;
+        function ageingDetectBase() {
+            const hasS = ageingRows.some(r => ageingParseDate(ageingSortedAt(r)));
+            const hasD = ageingRows.some(r => ageingDateOnly(ageingDeliveredAt(r)));
+            ageingNoSortedAt = !hasS && hasD;
+        }
+
         function ageingRenderCell(hub, age) {
             const ids = ageingMatrix[hub]?.[age] || [];
             if (!ids.length) return '';
@@ -10298,6 +10344,9 @@ const ACCOUNTS = [
             hubs.forEach(h => Object.keys(ageingMatrix[h] || {}).forEach(k => { if (Number(k) > maxAge) maxAge = Number(k); }));
 
             const cnt = (hub, from, to) => ageingIdsFor(hub, from, to).length;
+            // 7+ er majhe je age-e kono parcel nai (jemon 12, 13, 14) ta dekhabo na
+            const lateAges = [];
+            for (let a = 7; a <= maxAge; a++) if (cnt('*', a, a) > 0) lateAges.push(a);
             const link = (hub, from, to, label, n) => {
                 const safeHub = ageingSafe(hub).replace(/"/g, '&quot;');
                 return `<button type="button" class="count-link" data-hub="${safeHub}" data-from="${from}" data-to="${to}" data-label="${ageingSafe(label)}" onclick="showAgeingRangeIds(this)">${n}</button>`;
@@ -10315,7 +10364,7 @@ const ACCOUNTS = [
             head += `<th class="h-g">0-3 Days</th>`;
             for (let a = 4; a <= 6; a++) head += `<th class="h-n">${a}</th>`;
             head += `<th class="h-y">4-6 Days</th>`;
-            for (let a = 7; a <= maxAge; a++) head += `<th class="h-n">${a}</th>`;
+            lateAges.forEach(a => { head += `<th class="h-n">${a}</th>`; });
             head += `<th class="h-r">7+ Days</th><th class="h-t">Grand Total</th></tr>`;
 
             // ---- rows ----
@@ -10326,7 +10375,7 @@ const ACCOUNTS = [
                 r += cell(key, 0, 3, 'Age 0-3 Days', 'g', true, true);
                 for (let a = 4; a <= 6; a++) r += cell(key, a, a, 'Age ' + a, 'y', false, false);
                 r += cell(key, 4, 6, 'Age 4-6 Days', 'y', true, true);
-                for (let a = 7; a <= maxAge; a++) r += cell(key, a, a, 'Age ' + a, 'r', false, false);
+                lateAges.forEach(a => { r += cell(key, a, a, 'Age ' + a, 'r', false, false); });
                 r += cell(key, 7, 9999, 'Age 7+ Days', 'r', true, true);
                 const tot = cnt(key, 0, 9999);
                 r += `<td class="c-t">${tot ? link(key, 0, 9999, 'All Ages', tot) : 0}</td></tr>`;
@@ -10409,7 +10458,7 @@ const ACCOUNTS = [
             return {
                 cols: [], filters: [], sortField: '', sortDir: 'asc',
                 output: 'list', groupField: hubKey, crossRow: hubKey, crossCol: '__age',
-                title: 'Consignment Ageing Report', theme: 'blue', showTitle: true, zebra: true
+                title: 'Consignment Ageing Report', theme: 'blue', showTitle: true, zebra: true, ageBase: 'SortedAt'
             };
         }
 
@@ -10424,18 +10473,26 @@ const ACCOUNTS = [
             const f = ageingFields.find(x => x.key === key);
             return f ? f.label : key;
         }
-        function ageingAgeOf(row) {
-            const d = ageingParseDate(ageingSortedAt(row));
+        function ageingAgeOf(row, base) {
+            const d = (base === 'DeliveredAt' || (ageingNoSortedAt && base !== 'SortedAt'))
+                ? ageingDateOnly(ageingDeliveredAt(row))
+                : ageingParseDate(ageingSortedAt(row));
             if (!d || !ageingReportDate) return null;
             return Math.round((ageingReportDate.getTime() - d.getTime()) / 86400000);
         }
-        function ageingFieldValue(row, key) {
-            if (key === '__age') { const a = ageingAgeOf(row); return a === null ? '' : a; }
+        function ageingFieldValue(row, key, base) {
+            const ageBase = base !== undefined ? (base || undefined) : (ageingCustom && ageingCustom.ageBase);
+            if (key === '__age') { const a = ageingAgeOf(row, ageBase); return a === null ? '' : a; }
             if (key === '__bucket') {
-                const a = ageingAgeOf(row);
+                const a = ageingAgeOf(row, ageBase);
                 if (a === null) return '';
                 if (a <= 3) return `Age ${Math.max(0, a)}`;
                 return a <= 7 ? 'Age 4-7' : 'Age 8+';
+            }
+            // SortedAt / DeliveredAt column: shudhu date dekhabe (time bad), e.g. 21-11-2026
+            if (/^(sortedat|sortdate|deliveredat|delivereddate)$/.test(ageingNormalizeKey(key))) {
+                const raw = row[key];
+                return ageingDateOnly(raw) || raw;
             }
             return row[key];
         }
@@ -10492,6 +10549,7 @@ const ACCOUNTS = [
                 base.theme = AGEING_THEMES.some(t => t.id === cfg.theme) ? cfg.theme : 'blue';
                 base.showTitle = cfg.showTitle !== false;
                 base.zebra = cfg.zebra !== false;
+                base.ageBase = cfg.ageBase === 'DeliveredAt' ? 'DeliveredAt' : 'SortedAt';
             } else {
                 const defKeys = [
                     ageingFindKey(['ConsignmentId', 'Consignment ID']), hubKey,
@@ -10499,6 +10557,7 @@ const ACCOUNTS = [
                 ].filter(Boolean);
                 base.cols = defKeys.map(k => ({ key: k, label: ageingFieldLabel(k) }));
             }
+            if (ageingNoSortedAt) base.ageBase = 'DeliveredAt';
             if (!base.groupField) base.groupField = (ageingFields[0] || {}).key || '';
             if (!base.crossRow) base.crossRow = base.groupField;
             ageingCustom = base;
@@ -10515,10 +10574,11 @@ const ACCOUNTS = [
         }
         // Auto reference date: latest SortedAt day in the file (if earlier than today), else today.
         function ageingAutoRefDate() {
+            ageingDetectBase();
             const today = ageingDayStart(new Date());
             let max = null;
             ageingRows.forEach(r => {
-                const d = ageingParseDate(ageingSortedAt(r));
+                const d = ageingNoSortedAt ? ageingDateOnly(ageingDeliveredAt(r)) : ageingParseDate(ageingSortedAt(r));
                 if (!d) return;
                 const ds = ageingDayStart(new Date(d.getTime() + 12*3600000)); // tolerate minute drift
                 if (!max || ds > max) max = ds;
@@ -10767,7 +10827,14 @@ const ACCOUNTS = [
             return parts.length ? 'Filter: ' + parts.join('  |  ') : '';
         }
         function ageingSubtitle() {
-            const parts = [`Report date: ${ageingDateText(ageingReportDate || new Date())}`, ageingCustomOut.note, ageingFilterText()].filter(Boolean);
+            const baseDel = ageingCustom.ageBase === 'DeliveredAt';
+            let baseNote = 'Age based on: ' + (baseDel ? 'DeliveredAt' : 'SortedAt');
+            if (baseDel) {
+                const hasCol = ageingRows.some(r => Object.keys(r).some(k => ageingNormalizeKey(k) === 'deliveredat' || ageingNormalizeKey(k) === 'delivereddate'));
+                const missing = ageingRows.filter(r => !ageingDateOnly(ageingDeliveredAt(r))).length;
+                baseNote += hasCol ? ` (${missing} rows e DeliveredAt nai)` : ' (file e DeliveredAt column paoa jayni)';
+            }
+            const parts = [`Report date: ${ageingDateText(ageingReportDate || new Date())}`, baseNote, ageingCustomOut.note, ageingFilterText()].filter(Boolean);
             return parts.join('  |  ');
         }
 
@@ -10797,8 +10864,7 @@ const ACCOUNTS = [
             const colRows = c.cols.map((col, i) => `
                 <div class="ageing-colrow">
                     <span class="idx">${i + 1}</span>
-                    <span class="fname" title="${ageingSafe(ageingFieldLabel(col.key))}">${ageingSafe(ageingFieldLabel(col.key))}</span>
-                    <input type="text" value="${ageingSafe(col.label)}" oninput="ageingCustomSetLabel(${i}, this.value)" title="Header name in the report">
+                    <input type="text" value="${ageingSafe(col.label)}" oninput="ageingCustomSetLabel(${i}, this.value)" title="${ageingSafe(ageingFieldLabel(col.key))} — header name in the report" placeholder="${ageingSafe(ageingFieldLabel(col.key))}">
                     <button type="button" class="ageing-mini" onclick="ageingCustomMoveCol(${i}, -1)" title="Move up">↑</button>
                     <button type="button" class="ageing-mini" onclick="ageingCustomMoveCol(${i}, 1)" title="Move down">↓</button>
                     <button type="button" class="ageing-mini del" onclick="ageingCustomRemoveCol(${i})" title="Remove">✕</button>
@@ -10816,10 +10882,12 @@ const ACCOUNTS = [
                         <button type="button" class="ageing-mini del" onclick="ageingCustomRemoveFilter(${i})" title="Remove filter">✕</button>
                     </div>${sel}</div>`;
             }).join('');
-            const filterHtml = filterRows + `<div class="ageing-brow" style="margin:0;gap:6px;">
-                    <button type="button" class="ageing-mode-btn" style="padding:5px 11px;font-size:11px;" onclick="ageingCustomAddFilter()">+ Add filter</button>
-                    ${(c.filters || []).length ? '<button type="button" class="ageing-mode-btn" style="padding:5px 11px;font-size:11px;" onclick="ageingCustomClearFilters()">Clear all</button>' : '<span style="font-size:10.5px;color:#94a3b8;font-weight:700;">কোনো filter নেই — সব row আসবে</span>'}
-                </div>`;
+            const filterHtml = filterRows;
+            const filterBtns = `<span style=\"display:inline-flex;align-items:center;gap:6px;\">
+                    ${(c.filters || []).length ? '' : '<span style=\"font-size:10.5px;color:#94a3b8;font-weight:700;\">কোনো filter নেই</span>'}
+                    <button type=\"button\" class=\"ageing-mode-btn\" style=\"padding:3px 10px;font-size:11px;\" onclick=\"ageingCustomAddFilter()\">+ Add filter</button>
+                    ${(c.filters || []).length ? '<button type=\"button\" class=\"ageing-mode-btn\" style=\"padding:3px 10px;font-size:11px;\" onclick=\"ageingCustomClearFilters()\">Clear</button>' : ''}
+                </span>`;
 
             host.innerHTML = `
                 <div class="ag-presets">
@@ -10829,30 +10897,15 @@ const ACCOUNTS = [
                     <button type="button" onclick="ageingCustomPreset('detail')">Detail List</button>
                     <button type="button" onclick="ageingCustomPreset('attempt')">Age + Attempt List</button>
                 </div>
-                <div class="ageing-builder">
-                    <div>
-                        <div class="ageing-bsec" style="${listOnly ? '' : 'opacity:.45;'}">
-                            <div class="ageing-bsec-title">Columns (order &amp; header name) — Detail list</div>
-                            ${colRows}
-                            <div class="ageing-brow" style="margin-top:6px;">
-                                <select onchange="ageingCustomAddCol(this.value)">
-                                    <option value="">+ Add column…</option>
-                                    ${unused.map(f => `<option value="${ageingSafe(f.key)}">${ageingSafe(f.label)}</option>`).join('')}
-                                </select>
-                            </div>
-                        </div>
+                <div class="ageing-builder ag-compact">
+                    <div class="ag-strip">
                         <div class="ageing-bsec">
-                            <div class="ageing-bsec-title">Report Style</div>
-                            <input type="text" class="plain" value="${ageingSafe(c.title)}" oninput="ageingCustomSetTitle(this.value)" placeholder="Report title">
+                            <div class="ageing-bsec-title">Age Based On</div>
                             <div class="ageing-brow">
-                                Theme
-                                <select onchange="ageingCustomSetTheme(this.value)">${AGEING_THEMES.map(t => `<option value="${t.id}" ${t.id === c.theme ? 'selected' : ''}>${t.label}</option>`).join('')}</select>
-                                <label><input type="checkbox" ${c.showTitle ? 'checked' : ''} onchange="ageingCustomSetFlag('showTitle', this.checked)"> Title &amp; date header</label>
-                                <label><input type="checkbox" ${c.zebra ? 'checked' : ''} onchange="ageingCustomSetFlag('zebra', this.checked)"> Striped rows</label>
+                                <label><input type="radio" name="ageingBase" ${c.ageBase !== 'DeliveredAt' ? 'checked' : ''} onchange="ageingCustomSetAgeBase('SortedAt')"> SortedAt</label>
+                                <label><input type="radio" name="ageingBase" ${c.ageBase === 'DeliveredAt' ? 'checked' : ''} onchange="ageingCustomSetAgeBase('DeliveredAt')"> DeliveredAt</label>
                             </div>
                         </div>
-                    </div>
-                    <div>
                         <div class="ageing-bsec">
                             <div class="ageing-bsec-title">Output</div>
                             <div class="ageing-brow">
@@ -10868,12 +10921,8 @@ const ACCOUNTS = [
                                 Columns <select onchange="ageingCustomSetField('crossCol', this.value)">${fieldOpts(c.crossCol, false)}</select>
                             </div>
                         </div>
-                        <div class="ageing-bsec">
-                            <div class="ageing-bsec-title">Filter</div>
-                            ${filterHtml}
-                        </div>
                         <div class="ageing-bsec" style="${listOnly ? '' : 'opacity:.45;'}">
-                            <div class="ageing-bsec-title">Sort (Detail list)</div>
+                            <div class="ageing-bsec-title">Sort</div>
                             <div class="ageing-brow">
                                 <select onchange="ageingCustomSetField('sortField', this.value)">${fieldOpts(c.sortField, true)}</select>
                                 <select onchange="ageingCustomSetField('sortDir', this.value)">
@@ -10882,6 +10931,31 @@ const ACCOUNTS = [
                                 </select>
                             </div>
                         </div>
+                    </div>
+                    <div class="ageing-bsec" style="${listOnly ? '' : 'opacity:.45;'}">
+                        <div class="ag-colhead">
+                            <div class="ageing-bsec-title">Columns (order &amp; header name) — Detail list</div>
+                            <select onchange="ageingCustomAddCol(this.value)">
+                                <option value="">+ Add column…</option>
+                                ${unused.map(f => `<option value="${ageingSafe(f.key)}">${ageingSafe(f.label)}</option>`).join('')}
+                            </select>
+                        </div>
+                        <div class="ag-cols-grid">${colRows}</div>
+                    </div>
+                    <div class="ag-side">
+                        <div class="ageing-bsec">
+                            <div class="ag-colhead"><div class="ageing-bsec-title">Filter</div>${filterBtns}</div>
+                            ${filterHtml}
+                        </div>
+                <div class="ageing-bsec ag-style">
+                        <div class="ageing-bsec-title">Report Style</div>
+                        <input type="text" class="plain" value="${ageingSafe(c.title)}" oninput="ageingCustomSetTitle(this.value)" placeholder="Report title">
+                        <div class="ageing-brow">
+                            <select onchange="ageingCustomSetTheme(this.value)" title="Theme">${AGEING_THEMES.map(t => `<option value="${t.id}" ${t.id === c.theme ? 'selected' : ''}>${t.label}</option>`).join('')}</select>
+                            <label><input type="checkbox" ${c.showTitle ? 'checked' : ''} onchange="ageingCustomSetFlag('showTitle', this.checked)"> Title &amp; date header</label>
+                            <label><input type="checkbox" ${c.zebra ? 'checked' : ''} onchange="ageingCustomSetFlag('zebra', this.checked)"> Striped rows</label>
+                        </div>
+                    </div>
                     </div>
                 </div>
                 <div class="ageing-result-meta">
@@ -10953,6 +11027,7 @@ const ACCOUNTS = [
         function ageingCustomSetField(name, v) { ageingCustom[name] = v; ageingCustomChanged(false); }
         function ageingCustomSetFlag(name, v) { ageingCustom[name] = !!v; ageingCustomChanged(false); }
         function ageingCustomSetTitle(v) { ageingCustom.title = v; ageingCustomChanged(false); }
+        function ageingCustomSetAgeBase(v) { ageingCustom.ageBase = v === 'DeliveredAt' ? 'DeliveredAt' : 'SortedAt'; ageingCustomChanged(false); }
         function ageingCustomSetTheme(v) { ageingCustom.theme = v; ageingCustomChanged(false); }
         function ageingCustomAddFilter() { ageingCustom.filters.push({ field: '', vals: [] }); ageingCustomChanged(true); }
         function ageingCustomRemoveFilter(i) { ageingCustom.filters.splice(i, 1); ageingCustomChanged(true); }
@@ -11362,12 +11437,12 @@ const ACCOUNTS = [
                 const sampleKeys = Object.keys(raw[0]).map(ageingNormalizeKey);
                 const hasId = sampleKeys.includes('consignmentid');
                 const hasHub = sampleKeys.includes('deliveryhub') || sampleKeys.includes('regionhub') || sampleKeys.includes('hub');
-                const hasSortedAt = sampleKeys.includes('sortedat') || sampleKeys.includes('sortdate');
+                const hasSortedAt = sampleKeys.includes('sortedat') || sampleKeys.includes('sortdate') || sampleKeys.includes('deliveredat') || sampleKeys.includes('delivereddate');
 
                 if (!hasId || !hasHub || !hasSortedAt) {
                     throw new Error(
                         'এই report-এর count থেকে ConsignmentId দেখাতে raw order file দরকার। ' +
-                        'File-এ অবশ্যই ConsignmentId, DeliveryHub এবং SortedAt column থাকতে হবে। ' +
+                        'File-এ অবশ্যই ConsignmentId, DeliveryHub এবং SortedAt (বা DeliveredAt) column থাকতে হবে। ' +
                         'Pivot/summary report upload করলে ID পাওয়া যাবে না।'
                     );
                 }
@@ -11395,11 +11470,11 @@ const ACCOUNTS = [
                 }
 
                 const datedRows = ageingRows
-                    .map(row => ({row, date: ageingParseDate(ageingSortedAt(row))}))
+                    .map(row => ({row, date: ageingParseDate(ageingSortedAt(row)) || ageingDateOnly(ageingDeliveredAt(row))}))
                     .filter(x => x.date);
 
                 if (!datedRows.length) {
-                    throw new Error('No valid SortedAt dates were found.');
+                    throw new Error('No valid SortedAt or DeliveredAt dates were found.');
                 }
 
                 ageingFileName = file.name;
@@ -13015,6 +13090,8 @@ document.addEventListener('keydown',function(e){var o=document.getElementById('d
 #ageingReportView table.ag-age-table.ageing-table tbody tr:not(.zz) td.c-y.sub{background:#ffe08a;color:#8a5a00;font-weight:800}
 #ageingReportView table.ag-age-table.ageing-table tbody tr:not(.zz) td.c-r{background:#fde8e8;color:#1f2937}
 #ageingReportView table.ag-age-table.ageing-table tbody tr:not(.zz) td.c-r.sub{background:#f4b6b6;color:#c00000;font-weight:800}
+#ageingReportView table.ag-age-table.ageing-table tbody tr:not(.zz) td.c-n{background:#f4f8fd;color:#1f2937}
+#ageingReportView table.ag-age-table.ageing-table thead th.h-n{background:#203864}
 #ageingReportView table.ag-age-table.ageing-table tbody tr:not(.zz) td.c-t{background:#dbe5f1;color:#203864;font-weight:800}
 #ageingReportView table.ag-age-table.ageing-table tbody tr.grand-total td{font-weight:800;border-top:2px solid #203864}
 #ageingReportView table.ag-age-table.ageing-table tbody tr.grand-total td.c-h{background:#dbe5f1}
@@ -13073,10 +13150,21 @@ document.addEventListener('click', function (e) {
   function esc(v){return ageingSafe(v);}
   function initKeys(){ if(pv.row===null){pv.row=hubKey()||(ageingFields[0]||{}).key||'';pv.col='__age';} }
   function opts(sel){return ageingFields.map(function(f){return '<option value="'+esc(f.key)+'"'+(f.key===sel?' selected':'')+'>'+esc(f.label)+'</option>';}).join('');}
+  // Hub scope (Narsingdi Cluster / All Hubs) pivot-er shob layout-e projojjo; age layout-e age<0 / faka row bad (default view-er moto)
+  function pvRows(){
+    var set=null;
+    try{ var hs=ageingScopedHubs(); set={}; hs.forEach(function(x){set[x]=1;}); }catch(e){ set=null; }
+    var needAge=(pv.col==='__age'||pv.row==='__age');
+    return ageingRows.filter(function(r){
+      if(set&&!set[ageingHub(r)])return false;
+      if(needAge){var a=ageingAgeOf(r);if(a===null||a<0)return false;}
+      return true;
+    });
+  }
   function build(){
-    var rows=ageingRows,cell={},rs={},cs={};
+    var rows=pvRows(),cell={},rs={},cs={};
     rows.forEach(function(r){
-      var rk=String(ageingCellVal(ageingFieldValue(r,pv.row)))||'(blank)', ck=String(ageingCellVal(ageingFieldValue(r,pv.col)))||'(blank)';
+      var rk=String(ageingCellVal(ageingFieldValue(r,pv.row,'')))||'(blank)', ck=String(ageingCellVal(ageingFieldValue(r,pv.col,'')))||'(blank)';
       rs[rk]=1;cs[ck]=1;var k=rk+'\u0001'+ck;(cell[k]=cell[k]||[]).push(ageingConsignmentId(r));
     });
     var rks=ageingSortKeys(Object.keys(rs),pv.row), cks=ageingSortKeys(Object.keys(cs),pv.col);
@@ -13107,10 +13195,7 @@ document.addEventListener('click', function (e) {
     function list(title,keys,h,kind){return '<div style="margin-bottom:6px;"><b>'+title+'</b> '+keys.map(function(k){return '<label style="display:inline-block;margin:2px 10px 2px 0;"><input type="checkbox" '+(h[k]?'':'checked')+' onchange="agPvHide(\''+kind+'\',this.dataset.k,this.checked)" data-k="'+esc(k)+'"> '+esc(k)+'</label>';}).join('')+'</div>';}
     el.innerHTML=list('Rows:',b.rks,pv.hideR,'R')+list('Columns:',b.cks,pv.hideC,'C');
   }
-  function render(){
-    var host=document.getElementById('ageingReportContent'); if(!host||!ageingRows||!ageingRows.length)return;
-    var b=build(), rks=b.rks.filter(function(k){return !pv.hideR[k];}), cks=b.cks.filter(function(k){return !pv.hideC[k];});
-    cellIds={};
+  function plainTable(b,rks,cks){
     var head='<tr><th class="row-label">'+esc(ageingFieldLabel(pv.row))+'</th>'+cks.map(function(c){return '<th>'+esc(c)+'</th>';}).join('')+(pv.rowTot?'<th>Grand Total</th>':'')+'</tr>';
     var colT=cks.map(function(){return 0;}), grand=0, body='';
     rks.forEach(function(rk){
@@ -13123,14 +13208,76 @@ document.addEventListener('click', function (e) {
       grand+=t; if(pv.rowTot)body+='<td><strong>'+t+'</strong></td>'; body+='</tr>';
     });
     if(pv.colTot){body+='<tr class="grand-total"><td class="row-label">Grand Total</td>'+colT.map(function(n){return '<td>'+(n||'')+'</td>';}).join('')+(pv.rowTot?'<td>'+grand+'</td>':'')+'</tr>';}
-    host.innerHTML=panel()+'<div class="ageing-card"><table class="ageing-table"><thead>'+head+'</thead><tbody>'+body+'</tbody></table></div>';
+    return '<table class="ageing-table"><thead>'+head+'</thead><tbody>'+body+'</tbody></table>';
+  }
+  // Colour Summary format (default view-er moto): Age layout-e 0-3 / 4-6 / 7+ subtotal, onno layout-e same theme
+  function colorGrp(ck){
+    if(pv.col==='__bucket'){
+      if(/^Age [0-3]$/.test(ck))return 'g';
+      if(ck==='Age 4-7')return 'y';
+      if(ck==='Age 8+')return 'r';
+    }
+    return 'n';
+  }
+  function colorTable(b,rks,cks){
+    var ageMode=(pv.col==='__age'), defs=[];
+    if(ageMode){
+      var nums=cks.map(Number).filter(function(n){return isFinite(n)&&n>=0;});
+      var maxAge=6; nums.forEach(function(n){if(n>maxAge)maxAge=n;});
+      var ks=function(f,t){return nums.filter(function(n){return n>=f&&n<=t;}).map(String);};
+      var singles=function(f,t,grp){for(var a=f;a<=t;a++){ if(!pv.hideC[String(a)]) defs.push({title:'Age '+a,label:String(a),grp:grp,sub:false,members:[String(a)]}); }};
+      singles(0,3,'g'); defs.push({title:'Age 0-3 Days',label:'0-3 Days',grp:'g',sub:true,members:ks(0,3)});
+      singles(4,6,'y'); defs.push({title:'Age 4-6 Days',label:'4-6 Days',grp:'y',sub:true,members:ks(4,6)});
+      for(var a7=7;a7<=maxAge;a7++){ if(nums.indexOf(a7)>=0&&!pv.hideC[String(a7)]) defs.push({title:'Age '+a7,label:String(a7),grp:'r',sub:false,members:[String(a7)]}); } defs.push({title:'Age 7+ Days',label:'7+ Days',grp:'r',sub:true,members:ks(7,99999)});
+    } else {
+      cks.forEach(function(ck){defs.push({title:ck,label:ck,grp:colorGrp(ck),sub:false,members:[ck]});});
+    }
+    var hubLbl=(pv.row===hubKey())?'Hub':ageingFieldLabel(pv.row);
+    var head='<tr><th class="h-hub">'+esc(hubLbl)+'</th>'+defs.map(function(d){
+      var cls=d.sub?'h-'+d.grp:(d.grp==='n'?'h-n':'h-'+d.grp);
+      return '<th class="'+cls+'">'+esc(d.label)+'</th>';}).join('')+(pv.rowTot?'<th class="h-t">Grand Total</th>':'')+'</tr>';
+    function idsOf(rk,members){var o=[];members.forEach(function(m){var x=b.cell[rk+'\u0001'+m];if(x)o.push.apply(o,x);});return o;}
+    function cellHtml(rk,title,ids,d){
+      var cls='c-'+d.grp+(d.sub?' sub':''), inner='';
+      if(ids.length){var key=rk+'\u0001'+title;cellIds[key]=ids;inner='<button type="button" class="count-link" data-k="'+esc(key)+'" onclick="agPvShowIds(this.dataset.k)">'+ids.length+'</button>';}
+      else if(d.sub)inner='0';
+      return '<td class="'+cls+'">'+inner+'</td>';
+    }
+    function rowHtml(rk,isTotal){
+      var all=[], r='<tr'+(isTotal?' class="grand-total"':'')+'><td class="c-h">'+esc(isTotal?'Grand Total':rk)+'</td>';
+      defs.forEach(function(d){
+        var ids;
+        if(isTotal){ids=[];rks.forEach(function(x){ids.push.apply(ids,idsOf(x,d.members));});}
+        else ids=idsOf(rk,d.members);
+        r+=cellHtml(isTotal?'Grand Total':rk,d.title,ids,d);
+      });
+      if(pv.rowTot){
+        var tm=ageMode?cks.filter(function(c){var n=Number(c);return isFinite(n)&&n>=0;}):cks;
+        if(isTotal){rks.forEach(function(x){all.push.apply(all,idsOf(x,tm));});}else all=idsOf(rk,tm);
+        var tk=(isTotal?'Grand Total':rk)+'\u0001All';
+        if(all.length){cellIds[tk]=all;r+='<td class="c-t"><button type="button" class="count-link" data-k="'+esc(tk)+'" onclick="agPvShowIds(this.dataset.k)">'+all.length+'</button></td>';}
+        else r+='<td class="c-t">0</td>';
+      }
+      return r+'</tr>';
+    }
+    var body=rks.map(function(rk){return rowHtml(rk,false);}).join('');
+    if(pv.colTot)body+=rowHtml('',true);
+    return '<table class="ageing-table ag-age-table"><thead>'+head+'</thead><tbody>'+body+'</tbody></table>';
+  }
+  function render(){
+    var host=document.getElementById('ageingReportContent'); if(!host||!ageingRows||!ageingRows.length)return;
+    var b=build(), rks=b.rks.filter(function(k){return !pv.hideR[k];}), cks=b.cks.filter(function(k){return !pv.hideC[k];});
+    cellIds={};
+    var scopeBar=''; try{scopeBar=ageingPivotBarHtml(ageingScopedHubs());}catch(e){}
+    var tbl=(ageingPivotFormat==='classic')?plainTable(b,rks,cks):colorTable(b,rks,cks);
+    host.innerHTML=panel()+scopeBar+'<div class="ageing-card">'+tbl+'</div>';
     showPanel(b);
   }
   window.agPvShowIds=function(key){
     var ids=cellIds[key]||[],parts=key.split('\u0001');
     var m=document.getElementById('ageingConsignmentModal'),t=document.getElementById('ageingModalTitle'),bd=document.getElementById('ageingModalBody');
     if(!m||!t||!bd)return;
-    t.innerHTML='<span>'+esc(parts[0])+' — '+esc(parts[1])+' ('+ids.length+' IDs)</span>';
+    t.innerHTML='<span>'+esc(parts[0])+' — '+esc(parts[1]==='All'?'All':parts[1])+' ('+ids.length+' IDs)</span>';
     bd.innerHTML='<table class="ageing-id-table"><thead><tr><th>#</th><th>ConsignmentId</th><th>Status</th><th>Attempt</th></tr></thead><tbody>'+ids.map(function(id,i){return '<tr><td>'+(i+1)+'</td><td>'+esc(id)+'</td>'+window.ageingInfoCells(id)+'</tr>';}).join('')+'</tbody></table>';
     m.classList.remove('hidden');
   };
