@@ -88,6 +88,14 @@
         .ageing-colrow .idx { width:18px; font-size:10px; font-weight:900; color:#64748b; text-align:center; }
         .ageing-colrow .fname { flex:0 0 32%; font-size:10px; font-weight:800; color:#475569; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
         .ageing-colrow input[type=text] { flex:1; min-width:0; border:1px solid #cbd5e1; border-radius:5px; padding:4px 6px; font-size:11px; font-weight:700; background:#fff; color:#111827; }
+        .ageing-colrow { border-radius:7px; }
+        .ageing-colrow .ag-fieldsel { flex:1; min-width:0; border:1px solid #cbd5e1; border-radius:5px; padding:3px 4px; font-size:11px; font-weight:800; background:#f1f5f9; color:#1f4e78; cursor:pointer; }
+        .ageing-colrow .ag-drag { cursor:grab; color:#94a3b8; font-size:13px; font-weight:900; letter-spacing:-2px; padding:0 3px; user-select:none; line-height:1; }
+        .ageing-colrow .ag-drag:hover { color:#1f4e78; }
+        .ageing-colrow .ag-drag:active { cursor:grabbing; }
+        .ageing-colrow.ag-dragging { opacity:.35; }
+        .ageing-colrow.ag-drop-before { box-shadow:0 -2px 0 0 #2563eb; }
+        .ageing-colrow.ag-drop-after { box-shadow:0 2px 0 0 #2563eb; }
         .ageing-mini { border:1px solid #cbd5e1; background:#fff; color:#1f4e78; border-radius:5px; width:24px; height:24px; font-size:11px; font-weight:900; cursor:pointer; line-height:1; }
         .ageing-mini:hover { background:#e0ecf7; }
         .ageing-mini.del { color:#dc2626; }
@@ -106,7 +114,7 @@
         .ag-strip .ageing-bsec input[type=text].plain { width:165px; margin:0; }
         .ag-colhead { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; margin-bottom:5px; }
         .ag-colhead .ageing-bsec-title { margin:0 !important; }
-        .ag-cols-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(230px,1fr)); gap:4px 10px; }
+        .ag-cols-grid { display:grid; grid-template-columns:repeat(auto-fill,minmax(260px,1fr)); gap:4px 10px; }
         .ag-side { display:flex; flex-direction:column; gap:8px; min-width:0; }
         .ag-side .ag-colhead { margin-bottom:0; }
         .ag-side .ageing-bsec:has(.ageing-brow) .ag-colhead + * { margin-top:6px; }
@@ -165,6 +173,10 @@
         .ag-pv-table .count-link:hover { text-decoration:underline; }
         .ag-pv-total { display:flex; justify-content:space-between; align-items:center; gap:34px; padding:9px 14px; background:#e2f0d9; border-top:2px solid #166534; font-family:Calibri,Arial,sans-serif; font-size:14px; font-weight:900; color:#14532d; }
         .ag-pv-empty { padding:30px; text-align:center; color:#64748b; font-weight:800; font-size:12px; max-width:520px; line-height:1.6; }
+        .ag-tabs { max-width:1500px; margin:0 auto 10px; display:flex; gap:6px; flex-wrap:wrap; border-bottom:2px solid #e2e8f0; }
+        .ag-tabs button { border:1px solid #cbd5e1; border-bottom:none; background:#f1f5f9; color:#475569; border-radius:9px 9px 0 0; padding:8px 18px; font-size:12px; font-weight:900; cursor:pointer; margin-bottom:-2px; }
+        .ag-tabs button:hover { background:#e0ecf7; color:#1f4e78; }
+        .ag-tabs button.on { background:#1f4e78; border-color:#1f4e78; color:#fff; }
         .ag-presets { max-width:1500px; margin:0 auto 10px; display:flex; gap:7px; flex-wrap:wrap; align-items:center; font-size:10px; font-weight:900; color:#475569; }
         .ag-presets button { border:1px dashed #1f4e78; background:#f0f6fc; color:#1f4e78; border-radius:999px; padding:5px 12px; font-size:10px; font-weight:900; cursor:pointer; }
         .ag-presets button:hover { background:#1f4e78; color:#fff; }
@@ -10582,6 +10594,49 @@ const ACCOUNTS = [
         let ageingCustomShow = AGEING_CUSTOM_PAGE;
         function ageingCustomMore(n) { ageingCustomShow = n === 'all' ? 1e9 : ageingCustomShow + n; renderAgeingCustomResult(); }
 
+        const AGEING_TABS = [
+            { id: 'backlog', name: 'Backlog', title: 'Backlog Report' },
+            { id: 'return',  name: 'Return Pending', title: 'Return Pending Report' },
+            { id: 'reverse', name: 'Reverse Pending', title: 'Reverse Pending Report' }
+        ];
+        function ageingTabSpec(id) {
+            const K = names => ageingFindKey(names);
+            const CID = ['ConsignmentId', 'Consignment ID', 'ConsignmentNo', 'Consignment No', 'TrackingId', 'Tracking ID'];
+            const STATUS = ['Status', 'CurrentStatus', 'Current Status', 'OrderStatus', 'Order Status', 'DeliveryStatus', 'ConsignmentStatus'];
+            const SORTED = ['SortedAt', 'Sorted At', 'SortDate', 'SortedDate', 'Sorted Date'];
+            const ATTEMPT = ['Attempt', 'Attempts', 'AttemptCount', 'Attempt Count'];
+            const hubKey = ageingHubKey();
+            if (id === 'return') {
+                return [
+                    { label: 'Consignment Id', key: K(CID) },
+                    { label: 'Recipient Name', key: K(['RecipientName', 'Recipient Name', 'CustomerName', 'ConsigneeName', 'ReceiverName', 'Recipient']) },
+                    { label: 'Order Status', key: K(STATUS) },
+                    { label: 'Pickup Hub', key: K(['PickUpHub', 'Pickup Hub', 'PickupHubName', 'PickUpHubName', 'Pickup Hub Name']) },
+                    { label: 'Created at', key: K(['CreatedAt', 'Created At', 'CreatedDate', 'Created Date', 'CreatedOn', 'OrderCreatedAt']) },
+                    { label: 'Ageing', key: '__age' }
+                ];
+            }
+            const spec = [
+                { label: 'Consignment ID', key: K(CID) },
+                { label: 'Current Status', key: K(STATUS) },
+                { label: 'Delivery Hub', key: hubKey },
+                { label: 'Sorted At', key: K(SORTED) },
+                { label: 'Age (Days)', key: '__age' }
+            ];
+            if (id === 'backlog') spec.push({ label: 'Attempt', key: K(ATTEMPT) });
+            return spec;
+        }
+        function ageingTabMissing(id) {
+            return id ? ageingTabSpec(id).filter(x => !x.key).map(x => x.label) : [];
+        }
+        function ageingTabDefault(id) {
+            const t = AGEING_TABS.find(x => x.id === id);
+            return {
+                cols: ageingTabSpec(id).filter(x => x.key).map(x => ({ key: x.key, label: x.label })),
+                filters: [], sortField: '__age', sortDir: 'desc', title: t ? t.title : 'Report'
+            };
+        }
+
         function ageingDefaultCustom(hubKey) {
             return {
                 cols: [], filters: [], sortField: '', sortDir: 'asc',
@@ -10617,8 +10672,8 @@ const ACCOUNTS = [
                 if (a <= 3) return `Age ${Math.max(0, a)}`;
                 return a <= 7 ? 'Age 4-7' : 'Age 8+';
             }
-            // SortedAt / DeliveredAt column: shudhu date dekhabe (time bad), e.g. 21-11-2026
-            if (/^(sortedat|sortdate|deliveredat|delivereddate)$/.test(ageingNormalizeKey(key))) {
+            // SortedAt / DeliveredAt / CreatedAt column: shudhu date dekhabe (time bad), e.g. 21-11-2026
+            if (/^(sortedat|sortdate|deliveredat|delivereddate|createdat|createddate|createdon|ordercreatedat)$/.test(ageingNormalizeKey(key))) {
                 const raw = row[key];
                 return ageingDateOnly(raw) || raw;
             }
@@ -10684,6 +10739,26 @@ const ACCOUNTS = [
                     ageingFindKey(['SortedAt', 'Sorted At', 'SortDate']), '__age'
                 ].filter(Boolean);
                 base.cols = defKeys.map(k => ({ key: k, label: ageingFieldLabel(k) }));
+            }
+            base.tabs = {};
+            if (cfg && cfg.tabs && typeof cfg.tabs === 'object') {
+                AGEING_TABS.forEach(t => {
+                    const st = cfg.tabs[t.id];
+                    if (!st || !Array.isArray(st.cols)) return;
+                    base.tabs[t.id] = {
+                        cols: st.cols.filter(c => c && valid.has(c.key)).map(c => ({ key: c.key, label: String(c.label || ageingFieldLabel(c.key)) })),
+                        filters: (Array.isArray(st.filters) ? st.filters : []).filter(f => f && valid.has(f.field)).map(f => ({ field: f.field, vals: Array.isArray(f.vals) ? f.vals.map(String) : [] })),
+                        sortField: valid.has(st.sortField) ? st.sortField : '',
+                        sortDir: st.sortDir === 'desc' ? 'desc' : 'asc',
+                        title: typeof st.title === 'string' ? st.title : t.title
+                    };
+                });
+            }
+            base.tab = (cfg && AGEING_TABS.some(t => t.id === cfg.tab) && cols.length) ? cfg.tab : '';
+            if (!base.tab) {
+                const d = ageingTabDefault('backlog');
+                base.tab = 'backlog'; base.output = 'list';
+                base.cols = d.cols; base.filters = d.filters; base.sortField = d.sortField; base.sortDir = d.sortDir; base.title = d.title;
             }
             if (ageingNoSortedAt) base.ageBase = 'DeliveredAt';
             if (!base.groupField) base.groupField = (ageingFields[0] || {}).key || '';
@@ -10966,6 +11041,20 @@ const ACCOUNTS = [
             return parts.join('  |  ');
         }
 
+        function ageingCustomTab(id) {
+            const c = ageingCustom;
+            if (!c || !AGEING_TABS.some(t => t.id === id)) return;
+            if (!c.tabs) c.tabs = {};
+            if (c.tab) c.tabs[c.tab] = JSON.parse(JSON.stringify({ cols: c.cols, filters: c.filters, sortField: c.sortField, sortDir: c.sortDir, title: c.title }));
+            // Tab click korle sobsomoy oi tab-er nijer column + sort + title apply hoy (same tab-e abar click korle reset).
+            // Shudhu oi tab-er Filter save thake.
+            const d = ageingTabDefault(id), saved = c.tabs[id];
+            c.tab = id; c.output = 'list';
+            c.cols = d.cols; c.sortField = d.sortField; c.sortDir = d.sortDir; c.title = d.title;
+            c.filters = saved && Array.isArray(saved.filters) ? JSON.parse(JSON.stringify(saved.filters)) : [];
+            ageingCustomChanged(true);
+        }
+
         function ageingCustomPreset(name) {
             const c = ageingCustom, hub = ageingHubKey() || (ageingFields[0] || {}).key || '';
             if (name === 'detail') { c.output = 'list'; c.title = 'Consignment Detail Report'; }
@@ -10990,11 +11079,12 @@ const ACCOUNTS = [
             const listOnly = c.output === 'list';
 
             const colRows = c.cols.map((col, i) => `
-                <div class="ageing-colrow">
+                <div class="ageing-colrow" data-ci="${i}" ondragstart="ageingColDragStart(event, ${i})" ondragover="ageingColDragOver(event, ${i})" ondragleave="ageingColDragLeave(event)" ondrop="ageingColDrop(event, ${i})" ondragend="ageingColDragEnd(event)">
+                    <span class="ag-drag" title="Mouse diye drag kore order change korun" onmousedown="ageingColArm(this, true)" onmouseup="ageingColArm(this, false)">⋮⋮</span>
                     <span class="idx">${i + 1}</span>
-                    <input type="text" value="${ageingSafe(col.label)}" oninput="ageingCustomSetLabel(${i}, this.value)" title="${ageingSafe(ageingFieldLabel(col.key))} — header name in the report" placeholder="${ageingSafe(ageingFieldLabel(col.key))}">
-                    <button type="button" class="ageing-mini" onclick="ageingCustomMoveCol(${i}, -1)" title="Move up">↑</button>
-                    <button type="button" class="ageing-mini" onclick="ageingCustomMoveCol(${i}, 1)" title="Move down">↓</button>
+                    <select class="ag-fieldsel" onchange="ageingCustomChangeField(${i}, this.value)" title="Column (data field) change korun">
+                        ${ageingFields.map(f => `<option value="${ageingSafe(f.key)}" ${f.key === col.key ? 'selected' : ''} ${f.key !== col.key && c.cols.some(x => x.key === f.key) ? 'disabled' : ''}>${ageingSafe(f.label)}</option>`).join('')}
+                    </select>
                     <button type="button" class="ageing-mini del" onclick="ageingCustomRemoveCol(${i})" title="Remove">✕</button>
                 </div>`).join('') || '<div style="font-size:11px;color:#94a3b8;font-weight:700;">No column selected.</div>';
 
@@ -11018,6 +11108,10 @@ const ACCOUNTS = [
                 </span>`;
 
             host.innerHTML = `
+                <div class="ag-tabs">
+                    ${AGEING_TABS.map(t => `<button type="button" class="${c.tab === t.id ? 'on' : ''}" onclick="ageingCustomTab('${t.id}')">${t.name}</button>`).join('')}
+                </div>
+                ${(() => { const m = ageingTabMissing(c.tab); return m.length ? `<div style="max-width:1500px;margin:0 auto 8px;padding:7px 11px;border:1px solid #fecaca;background:#fef2f2;color:#b91c1c;border-radius:8px;font-size:11.5px;font-weight:800;">File-e ei column paoa jayni: ${ageingSafe(m.join(', '))}. Niche column dropdown theke manually select korun.</div>` : ''; })()}
                 <div class="ag-presets">
                     <span>Quick formats:</span>
                     <button type="button" onclick="ageingCustomPreset('hubage')">Hub × Age (Days)</button>
@@ -11145,6 +11239,53 @@ const ACCOUNTS = [
             const j = i + d, cols = ageingCustom.cols;
             if (j < 0 || j >= cols.length) return;
             [cols[i], cols[j]] = [cols[j], cols[i]];
+            ageingCustomChanged(true);
+        }
+        let ageingDragFrom = null;
+        function ageingColArm(handle, on) {
+            const row = handle.closest('.ageing-colrow');
+            if (row) row.draggable = !!on;
+        }
+        function ageingColDragStart(e, i) {
+            ageingDragFrom = i;
+            e.dataTransfer.effectAllowed = 'move';
+            try { e.dataTransfer.setData('text/plain', String(i)); } catch (x) {}
+            const row = e.currentTarget;
+            setTimeout(() => row.classList.add('ag-dragging'), 0);
+        }
+        function ageingColDragOver(e, i) {
+            if (ageingDragFrom === null) return;
+            e.preventDefault();
+            e.dataTransfer.dropEffect = 'move';
+            const row = e.currentTarget;
+            row.classList.toggle('ag-drop-before', i < ageingDragFrom);
+            row.classList.toggle('ag-drop-after', i > ageingDragFrom);
+        }
+        function ageingColDragLeave(e) {
+            e.currentTarget.classList.remove('ag-drop-before', 'ag-drop-after');
+        }
+        function ageingColDrop(e, to) {
+            e.preventDefault();
+            const from = ageingDragFrom;
+            ageingDragFrom = null;
+            if (from === null || from === to) { ageingColDragEnd(e); return; }
+            const cols = ageingCustom.cols;
+            const [m] = cols.splice(from, 1);
+            cols.splice(to, 0, m);
+            ageingCustomChanged(true);
+        }
+        function ageingColDragEnd(e) {
+            ageingDragFrom = null;
+            document.querySelectorAll('.ageing-colrow').forEach(r => {
+                r.draggable = false;
+                r.classList.remove('ag-dragging', 'ag-drop-before', 'ag-drop-after');
+            });
+        }
+        function ageingCustomChangeField(i, key) {
+            const col = ageingCustom.cols[i];
+            if (!col || !key || key === col.key) return;
+            col.key = key;
+            col.label = ageingFieldLabel(key);
             ageingCustomChanged(true);
         }
         function ageingCustomSetLabel(i, v) {
